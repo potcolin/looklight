@@ -227,8 +227,15 @@
                                  materialDesign:ElevationAssist.Elevation="Dp2">
                 <Grid>
                     <!-- MarkdownViewer 模板内部已是 FlowDocumentScrollViewer，外面不能再套 ScrollViewer：
-                         那样内层拿不到有限高度就不会滚动，却仍把滚轮事件标记为已处理。 -->
-                    <md:MarkdownViewer Markdown="{Binding ResultMarkdown}"/>
+                         那样内层拿不到有限高度就不会滚动，却仍把滚轮事件标记为已处理。
+                         LayoutTransform 做的是整体等比放大：字号、行距、缩进、引用条一起放大，
+                         Markdig 内建的排版比例原样保留；局部改字号会把固定的间距挤变形。 -->
+                    <md:MarkdownViewer Markdown="{Binding ResultMarkdown}"
+                                       shell:MarkdownBehavior.ContentIndent="20">
+                        <md:MarkdownViewer.LayoutTransform>
+                            <ScaleTransform ScaleX="1.1" ScaleY="1.1"/>
+                        </md:MarkdownViewer.LayoutTransform>
+                    </md:MarkdownViewer>
 
                     <!-- 空状态提示：有结果后自动隐藏 -->
                     <StackPanel HorizontalAlignment="Center"
