@@ -98,7 +98,7 @@
                            TextTrimming="CharacterEllipsis"
                            VerticalAlignment="Center"/>
                 <TextBlock Grid.Column="1"
-                           Text="Alt+M 显示/隐藏 · 关闭窗口最小化到托盘"
+                           Text="Alt+M 显示/隐藏 · Alt+L 清空输入 · 关闭最小化到托盘"
                            Style="{StaticResource MaterialDesignCaptionTextBlock}"
                            Opacity="0.6"
                            Margin="12,0,0,0"/>

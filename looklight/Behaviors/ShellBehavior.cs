@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Windows;
 using looklight.Services.Interfaces;
+using looklight.ViewModels;
 using Prism;
 using Prism.Ioc;
 
@@ -27,7 +28,14 @@ public static class ShellBehavior
         var hotkey = container.Resolve<IHotkeyService>();
         var tray = container.Resolve<ITrayService>();
 
-        void OnHotkeyPressed() => ToggleVisibility(window);
+        void OnHotkeyPressed(Hotkey action)
+        {
+            // Alt+L 清空输入，其余（Alt+M）是显示 / 隐藏切换
+            if (action == Hotkey.ClearInput)
+                ClearInput(window);
+            else
+                ToggleVisibility(window);
+        }
 
         void OnShowRequested() => Show(window);
 
@@ -55,7 +63,8 @@ public static class ShellBehavior
             window.SourceInitialized -= OnSourceInitialized;
             window.Closing -= OnClosing;
             window.Closed -= OnClosed;
-            hotkey.HotkeyPressed -= OnHotkeyPressed;
+            hotkey.Pressed -= OnHotkeyPressed;
+
             tray.ShowRequested -= OnShowRequested;
             tray.ExitRequested -= OnExitRequested;
             hotkey.Detach();
@@ -65,7 +74,7 @@ public static class ShellBehavior
         window.SourceInitialized += OnSourceInitialized;
         window.Closing += OnClosing;
         window.Closed += OnClosed;
-        hotkey.HotkeyPressed += OnHotkeyPressed;
+        hotkey.Pressed += OnHotkeyPressed;
         tray.ShowRequested += OnShowRequested;
         tray.ExitRequested += OnExitRequested;
     }
@@ -77,6 +86,17 @@ public static class ShellBehavior
             window.Hide();
         else
             Show(window);
+    }
+
+    /// <summary>Alt+L：把窗口叫到前台、清空输入框，光标留在输入框里。</summary>
+    private static void ClearInput(Window window)
+    {
+        // InputBox.Text 双向绑定到 MainViewModel.InputText，直接给 TextBox.Text 赋值会顶掉绑定；
+        // 走 ViewModel 清空，顺带把输入校验的错误提示一起收掉
+        if (window.DataContext is MainViewModel viewModel)
+            viewModel.InputText = "";
+
+        Show(window);
     }
 
     private static void Show(Window window)

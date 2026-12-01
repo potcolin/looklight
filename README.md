@@ -3,6 +3,18 @@
 有道词典实在太恶心了，自己写一个调用deepseek token的简单查询软件。
 就实现一个功能：输入单词、词语、句子，使用固定询问模板，调用deepseek，界面显示结果；软件可通过alt+m快捷键唤醒和托盘到最小化。
 
+## 快捷键
+
+| 快捷键 | 作用 |
+| --- | --- |
+| `Alt+M` | 全局：显示 / 隐藏主窗口 |
+| `Alt+L` | 全局：把窗口叫到前台，清空输入框，光标停在输入框里准备下一次查询 |
+| `Enter` | 查询（焦点在输入框时） |
+| `Ctrl+1` / `Ctrl+2` | 念英音 / 美音 |
+
+两个 `Alt` 全局热键由 `HotkeyService` 用 `RegisterHotKey` 注册（同一个窗口消息里按 id 区分）。
+想让热键可配置的话，改 `HotkeyService.Bindings` 这张表即可。
+
 ## API Key
 
 仓库里的 `config.json` 只放 `Endpoint`、`Model`、`PronunciationSource`，可以放心提交。
