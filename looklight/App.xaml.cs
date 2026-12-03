@@ -65,6 +65,7 @@ namespace looklight
             containerRegistry.RegisterSingleton<IStartupService, StartupService>();
             containerRegistry.RegisterSingleton<IPronunciationSource, YoudaoVoiceSource>();
             containerRegistry.RegisterSingleton<IPronunciationService, PronunciationService>();
+            containerRegistry.RegisterSingleton<IHistoryService, HistoryService>();
 
             containerRegistry.Register<MainWindow>();
             containerRegistry.Register<MainViewModel>();

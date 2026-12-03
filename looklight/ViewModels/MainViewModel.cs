@@ -26,6 +26,7 @@ public class MainViewModel : BindableBase, INotifyDataErrorInfo
     private readonly IConfigService _configService;
     private readonly IStartupService _startupService;
     private readonly IPronunciationService _pronunciation;
+    private readonly IHistoryService _history;
     private readonly Dictionary<string, string> _errors = new();
 
     private string _inputText = "";
@@ -177,12 +178,13 @@ public class MainViewModel : BindableBase, INotifyDataErrorInfo
     }
 
     public MainViewModel(IConfigService configService, IDeepSeekClient client, IStartupService startupService,
-        IPronunciationService pronunciation)
+        IPronunciationService pronunciation, IHistoryService history)
     {
         _configService = configService;
         _client = client;
         _startupService = startupService;
         _pronunciation = pronunciation;
+        _history = history;
 
         // 以注册表为准：用户可能在外部删掉了启动项
         _isAutoStartEnabled = startupService.IsEnabled;
@@ -326,8 +328,19 @@ public class MainViewModel : BindableBase, INotifyDataErrorInfo
 
         try
         {
+            // 先看本地历史：命中就直接用，不上网也不消耗 token
+            var model = _configService.Config.Model;
+            if (await _history.FindAsync(input, model) is { } cached)
+            {
+                ResultMarkdown = cached.Result;
+                StatusText = DescribeHistory(cached);
+                return;
+            }
+
             ResultMarkdown = await _client.QueryAsync(input, ChineseOnlyRegex.IsMatch(input));
             StatusText = "完成";
+
+            await _history.SaveAsync(input, model, ResultMarkdown);
         }
         catch (Exception ex)
         {
@@ -339,4 +352,10 @@ public class MainViewModel : BindableBase, INotifyDataErrorInfo
             IsBusy = false;
         }
     }
+
+    /// <summary>让用户看得出这条结果是历史记录而不是刚查的。</summary>
+    private static string DescribeHistory(HistoryHit hit)
+        => hit.SavedAt == DateTimeOffset.MinValue
+            ? "来自历史记录"
+            : $"来自历史记录（{hit.SavedAt.ToLocalTime():yyyy-MM-dd HH:mm}）";
 }
