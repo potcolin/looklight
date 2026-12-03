@@ -1,14 +1,12 @@
-using System.Collections;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Text.RegularExpressions;
 using looklight.Services.Interfaces;
 using Prism.Commands;
-using Prism.Mvvm;
 
 namespace looklight.ViewModels;
 
-public class MainViewModel : BindableBase, INotifyDataErrorInfo
+public class MainViewModel : QueryViewModel
 {
     /// <summary>纯中文输入判定（基本区 + 扩展 A 区，允许首尾空白）。</summary>
     private static readonly Regex ChineseOnlyRegex =
@@ -17,57 +15,25 @@ public class MainViewModel : BindableBase, INotifyDataErrorInfo
     private const string ApiKeyPageUrl = "https://platform.deepseek.com/api_keys";
 
     /// <summary>查词用不到这么长的输入，挡住误粘贴整篇文章。</summary>
-    private const int MaxInputLength = 500;
+    private const int InputLengthLimit = 500;
 
     /// <summary>句子也能朗读，但太长的内容不适合整段念出来。</summary>
     private const int MaxSpeakLength = 200;
+
+    /// <summary>标签页索引：0 是查词，1 是句子。底部状态栏跟着当前页切换。</summary>
+    private const int SentenceTabIndex = 1;
 
     private readonly IDeepSeekClient _client;
     private readonly IConfigService _configService;
     private readonly IStartupService _startupService;
     private readonly IPronunciationService _pronunciation;
-    private readonly IHistoryService _history;
-    private readonly Dictionary<string, string> _errors = new();
 
-    private string _inputText = "";
-    private string _resultMarkdown = "";
-    private string _statusText = "";
     private string _apiKeyInput = "";
-    private bool _isBusy;
     private bool _isPreparingAudio;
     private bool _isSettingsOpen;
     private bool _isTopMost = true;
     private bool _isAutoStartEnabled;
-
-    public string InputText
-    {
-        get => _inputText;
-        set
-        {
-            if (!SetProperty(ref _inputText, value)) return;
-            // 用户一动输入就把错误提示收掉，别一直红着
-            SetValidationError(nameof(InputText), null);
-        }
-    }
-
-    public string ResultMarkdown
-    {
-        get => _resultMarkdown;
-        set
-        {
-            if (SetProperty(ref _resultMarkdown, value))
-                RaisePropertyChanged(nameof(HasResult));
-        }
-    }
-
-    /// <summary>结果区是否已有内容，视图用它决定要不要显示空状态提示。</summary>
-    public bool HasResult => !string.IsNullOrWhiteSpace(ResultMarkdown);
-
-    public string StatusText
-    {
-        get => _statusText;
-        set => SetProperty(ref _statusText, value);
-    }
+    private int _activeTabIndex;
 
     /// <summary>设置面板里待保存的 API Key（保存成功后立即清空）。</summary>
     public string ApiKeyInput
@@ -118,23 +84,6 @@ public class MainViewModel : BindableBase, INotifyDataErrorInfo
         }
     }
 
-    public bool IsBusy
-    {
-        get => _isBusy;
-        private set
-        {
-            if (SetProperty(ref _isBusy, value))
-            {
-                RaisePropertyChanged(nameof(QueryButtonText));
-                RaisePropertyChanged(nameof(IsNotBusy));
-            }
-        }
-    }
-
-    public string QueryButtonText => IsBusy ? "查询中…" : "查询";
-
-    public bool IsNotBusy => !IsBusy;
-
     /// <summary>正在下载/启动发音，期间先挡住连点。</summary>
     public bool IsPreparingAudio
     {
@@ -142,57 +91,54 @@ public class MainViewModel : BindableBase, INotifyDataErrorInfo
         private set => SetProperty(ref _isPreparingAudio, value);
     }
 
-    public DelegateCommand QueryCommand { get; }
+    /// <summary>句子标签页自己的 ViewModel，界面按 Sentence.xxx 绑定。</summary>
+    public SentenceViewModel Sentence { get; }
+
+    /// <summary>当前显示的标签页，和 TabControl 双向绑定。</summary>
+    public int ActiveTabIndex
+    {
+        get => _activeTabIndex;
+        set
+        {
+            if (SetProperty(ref _activeTabIndex, value))
+                RaisePropertyChanged(nameof(CurrentStatusText));
+        }
+    }
+
+    /// <summary>底部状态栏显示当前标签页自己的状态，切页时跟着换。</summary>
+    public string CurrentStatusText
+        => ActiveTabIndex == SentenceTabIndex ? Sentence.StatusText : StatusText;
+
     public DelegateCommand SaveApiKeyCommand { get; }
     public DelegateCommand ToggleSettingsCommand { get; }
     public DelegateCommand ToggleTopMostCommand { get; }
     public DelegateCommand OpenApiKeyPageCommand { get; }
     public DelegateCommand PlayBritishCommand { get; }
     public DelegateCommand PlayAmericanCommand { get; }
+    public DelegateCommand SwitchTabCommand { get; }
 
-    public event EventHandler<DataErrorsChangedEventArgs>? ErrorsChanged;
+    protected override string IdleButtonText => "查询";
 
-    public bool HasErrors => _errors.Count > 0;
+    protected override string BusyButtonText => "查询中…";
 
-    public IEnumerable GetErrors(string? propertyName)
-        => propertyName is not null && _errors.TryGetValue(propertyName, out var error)
-            ? new[] { error }
-            : Array.Empty<string>();
+    protected override string BusyStatusText => "正在查询…";
 
-    /// <summary>设置/清除某个属性的校验错误；error 为 null 表示清除。</summary>
-    private void SetValidationError(string propertyName, string? error)
-    {
-        var had = _errors.ContainsKey(propertyName);
-        if (string.IsNullOrEmpty(error))
-        {
-            if (!had) return;
-            _errors.Remove(propertyName);
-        }
-        else
-        {
-            if (had && _errors[propertyName] == error) return;
-            _errors[propertyName] = error;
-        }
+    protected override QueryScope Scope => QueryScope.Word;
 
-        ErrorsChanged?.Invoke(this, new DataErrorsChangedEventArgs(propertyName));
-    }
+    protected override int MaxInputLength => InputLengthLimit;
 
     public MainViewModel(IConfigService configService, IDeepSeekClient client, IStartupService startupService,
-        IPronunciationService pronunciation, IHistoryService history)
+        IPronunciationService pronunciation, IHistoryService history, SentenceViewModel sentence)
+        : base(configService, history)
     {
         _configService = configService;
         _client = client;
         _startupService = startupService;
         _pronunciation = pronunciation;
-        _history = history;
+        Sentence = sentence;
 
         // 以注册表为准：用户可能在外部删掉了启动项
         _isAutoStartEnabled = startupService.IsEnabled;
-
-        QueryCommand = new DelegateCommand(
-            async () => await QueryAsync(),
-            () => !IsBusy)
-            .ObservesProperty(() => IsBusy);
 
         PlayBritishCommand = new DelegateCommand(
             async () => await PlayAsync(Accent.British),
@@ -211,12 +157,36 @@ public class MainViewModel : BindableBase, INotifyDataErrorInfo
         ToggleTopMostCommand = new DelegateCommand(() => IsTopMost = !IsTopMost);
         OpenApiKeyPageCommand = new DelegateCommand(OpenApiKeyPage);
 
+        // 只有两个标签页，Ctrl+Tab 就是在两页之间来回切（WPF 自带的切页在自定义模板上会抛异常）
+        SwitchTabCommand = new DelegateCommand(
+            () => ActiveTabIndex = ActiveTabIndex == SentenceTabIndex ? 0 : SentenceTabIndex);
+
+        // 两个标签页共用一张设置面板：哪一页发现没 Key 都把它展开
+        SetupRequired += OnSetupRequired;
+        Sentence.SetupRequired += OnSetupRequired;
+        Sentence.PropertyChanged += OnSentencePropertyChanged;
+
         // 音频开始播放后 MediaPlayer 才可能报解码错误，这里统一接到状态栏
         pronunciation.PlaybackFailed += message => StatusText = $"播放发音失败：{message}";
 
         // 没有 Key 时直接展开设置面板，省得用户对着"未配置"发呆却找不到入口
         IsSettingsOpen = string.IsNullOrWhiteSpace(configService.Config.ApiKey);
         StatusText = IsSettingsOpen ? "尚未配置 API Key，请在下方填写" : "就绪";
+    }
+
+    protected override Task<string> FetchAsync(string input, CancellationToken ct)
+        => _client.QueryAsync(input, ChineseOnlyRegex.IsMatch(input), ct);
+
+    /// <summary>状态栏文案变化后，若正在看查词页，底部状态栏要跟着刷新。</summary>
+    protected override void OnStatusChanged()
+        => RaisePropertyChanged(nameof(CurrentStatusText));
+
+    private void OnSetupRequired(object? sender, EventArgs e) => IsSettingsOpen = true;
+
+    private void OnSentencePropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(SentenceViewModel.StatusText))
+            RaisePropertyChanged(nameof(CurrentStatusText));
     }
 
     /// <summary>
@@ -293,69 +263,4 @@ public class MainViewModel : BindableBase, INotifyDataErrorInfo
             StatusText = $"无法打开浏览器：{ex.Message}";
         }
     }
-
-    private async Task QueryAsync()
-    {
-        if (IsBusy) return;
-
-        if (string.IsNullOrWhiteSpace(_configService.Config.ApiKey))
-        {
-            IsSettingsOpen = true;
-            StatusText = "请先填写 API Key";
-            return;
-        }
-
-        var input = InputText.Trim();
-        if (input.Length == 0)
-        {
-            SetValidationError(nameof(InputText), "请输入要查询的内容");
-            StatusText = "请输入要查询的内容";
-            return;
-        }
-
-        if (input.Length > MaxInputLength)
-        {
-            SetValidationError(nameof(InputText), $"输入过长，请控制在 {MaxInputLength} 个字符以内");
-            StatusText = "输入过长";
-            return;
-        }
-
-        SetValidationError(nameof(InputText), null);
-
-        IsBusy = true;
-        StatusText = "正在查询…";
-        ResultMarkdown = "";
-
-        try
-        {
-            // 先看本地历史：命中就直接用，不上网也不消耗 token
-            var model = _configService.Config.Model;
-            if (await _history.FindAsync(input, model) is { } cached)
-            {
-                ResultMarkdown = cached.Result;
-                StatusText = DescribeHistory(cached);
-                return;
-            }
-
-            ResultMarkdown = await _client.QueryAsync(input, ChineseOnlyRegex.IsMatch(input));
-            StatusText = "完成";
-
-            await _history.SaveAsync(input, model, ResultMarkdown);
-        }
-        catch (Exception ex)
-        {
-            ResultMarkdown = $"查询失败：{ex.Message}";
-            StatusText = "查询失败";
-        }
-        finally
-        {
-            IsBusy = false;
-        }
-    }
-
-    /// <summary>让用户看得出这条结果是历史记录而不是刚查的。</summary>
-    private static string DescribeHistory(HistoryHit hit)
-        => hit.SavedAt == DateTimeOffset.MinValue
-            ? "来自历史记录"
-            : $"来自历史记录（{hit.SavedAt.ToLocalTime():yyyy-MM-dd HH:mm}）";
 }

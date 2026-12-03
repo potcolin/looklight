@@ -112,6 +112,9 @@
     <Window.InputBindings>
         <KeyBinding Key="D1" Modifiers="Control" Command="{Binding PlayBritishCommand}"/>
         <KeyBinding Key="D2" Modifiers="Control" Command="{Binding PlayAmericanCommand}"/>
+        <!-- 自己接管 Ctrl+Tab 切标签页：这两个 TabControl 都是自定义模板（标签头在应用栏里，内容区没有 TabPanel），
+             WPF 自带的那套切页逻辑在这种模板上会抛 ArgumentNullException，直接把程序带崩 -->
+        <KeyBinding Key="Tab" Modifiers="Control" Command="{Binding SwitchTabCommand}"/>
     </Window.InputBindings>
 
     <DockPanel>
@@ -184,12 +187,12 @@
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
                 <TextBlock Grid.Column="0"
-                           Text="{Binding StatusText}"
+                           Text="{Binding CurrentStatusText}"
                            Style="{StaticResource MaterialDesignCaptionTextBlock}"
                            TextTrimming="CharacterEllipsis"
                            VerticalAlignment="Center"/>
                 <TextBlock Grid.Column="1"
-                           Text="Alt+M 显示/隐藏 · Alt+L 清空输入 · 关闭最小化到托盘"
+                           Text="Alt+M 显示/隐藏 · Alt+L 清空输入 · Ctrl+Tab 切换标签 · 关闭最小化到托盘"
                            Style="{StaticResource MaterialDesignCaptionTextBlock}"
                            Opacity="0.6"
                            Margin="12,0,0,0"/>
@@ -275,12 +278,13 @@
                 </StackPanel>
             </materialDesign:Card>
 
-            <!-- 两个平级功能各占一个标签页：左边是现有的查词，右边的句子解释只留标题占位。
-                 标签头在顶部应用栏里（FeatureTabsHeader），这里只负责内容。 -->
+            <!-- 两个平级功能各占一个标签页：左边查词，右边审句。
+                 标签头在顶部应用栏里（FeatureTabsHeader），这里只负责内容；
+                 选中页同步到 ViewModel，底部状态栏按当前页显示各自的状态。 -->
             <TabControl x:Name="FeatureTabs"
                         Grid.Row="1"
                         Style="{StaticResource FeatureTabContent}"
-                        SelectedIndex="0">
+                        SelectedIndex="{Binding ActiveTabIndex, Mode=TwoWay}">
                 <TabItem>
                     <Grid Margin="0,12,0,0">
                         <Grid.RowDefinitions>
@@ -407,20 +411,92 @@
                     </Grid>
                 </TabItem>
 
+                <!-- 句子页：输入自己写的英文句子，结果按总评 / 逐项分析 / 优化版本 / 学习建议四段给出 -->
                 <TabItem>
                     <Grid Margin="0,12,0,0">
-                        <!-- 新功能占位：先只留标题的位置，输入区和结果区等实现时再补 -->
-                        <StackPanel HorizontalAlignment="Left"
-                                    VerticalAlignment="Top"
-                                    Margin="2,4,0,0">
-                            <TextBlock Text="句子解释"
-                                       FontSize="18"
-                                       FontWeight="Medium"/>
-                            <TextBlock Text="功能开发中，敬请期待"
-                                       Margin="0,6,0,0"
-                                       Opacity="0.45"
-                                       Style="{StaticResource MaterialDesignCaptionTextBlock}"/>
-                        </StackPanel>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+
+                        <!-- 输入区：不需要发音按钮，这一页关心的是写得对不对 -->
+                        <Grid Grid.Row="0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="SentenceInputBox"
+                                     Grid.Column="0"
+                                     Margin="0,0,0,16"
+                                     Style="{StaticResource MaterialDesignOutlinedTextBox}"
+                                     materialDesign:HintAssist.Hint="输入你写的英文句子，检查是否符合英语的表达习惯"
+                                     materialDesign:TextFieldAssist.HasClearButton="True"
+                                     FontSize="15"
+                                     IsEnabled="{Binding Sentence.IsNotBusy}"
+                                     shell:FocusBehavior.IsBusy="{Binding Sentence.IsBusy}"
+                                     shell:FocusBehavior.RefocusOnValidationError="True"
+                                     Text="{Binding Sentence.InputText, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}">
+                                <TextBox.InputBindings>
+                                    <KeyBinding Key="Enter" Command="{Binding Sentence.QueryCommand}"/>
+                                </TextBox.InputBindings>
+                            </TextBox>
+                            <Button Grid.Column="1"
+                                    Margin="10,0,0,0"
+                                    MinWidth="100"
+                                    Height="44"
+                                    VerticalAlignment="Center"
+                                    Style="{StaticResource MaterialDesignRaisedButton}"
+                                    Content="{Binding Sentence.QueryButtonText}"
+                                    Command="{Binding Sentence.QueryCommand}"/>
+                        </Grid>
+
+                        <!-- 分析进度 -->
+                        <ProgressBar Grid.Row="1"
+                                     Height="3"
+                                     Margin="0,2,0,0"
+                                     Style="{StaticResource MaterialDesignLinearProgressBar}"
+                                     IsIndeterminate="True"
+                                     Visibility="{Binding Sentence.IsBusy, Converter={StaticResource BoolToVis}}"/>
+
+                        <!-- 结果区：和查词页同一套 Markdown 渲染 -->
+                        <materialDesign:Card Grid.Row="2"
+                                             Margin="0,10,0,0"
+                                             Style="{StaticResource MaterialDesignElevatedCard}"
+                                             materialDesign:ElevationAssist.Elevation="Dp2">
+                            <Grid>
+                                <md:MarkdownViewer Markdown="{Binding Sentence.ResultMarkdown}"
+                                                   shell:MarkdownBehavior.ContentIndent="20">
+                                    <md:MarkdownViewer.LayoutTransform>
+                                        <ScaleTransform ScaleX="1.1" ScaleY="1.1"/>
+                                    </md:MarkdownViewer.LayoutTransform>
+                                </md:MarkdownViewer>
+
+                                <StackPanel HorizontalAlignment="Center"
+                                            VerticalAlignment="Center"
+                                            IsHitTestVisible="False">
+                                    <StackPanel.Style>
+                                        <Style TargetType="StackPanel">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Sentence.HasResult}" Value="False">
+                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </StackPanel.Style>
+                                    <materialDesign:PackIcon Kind="Spellcheck"
+                                                             Width="44" Height="44"
+                                                             HorizontalAlignment="Center"
+                                                             Opacity="0.25"/>
+                                    <TextBlock Text="输入英文句子后按回车，逐项检查并给出更好的写法"
+                                               HorizontalAlignment="Center"
+                                               Margin="0,10,0,0"
+                                               Opacity="0.45"
+                                               Style="{StaticResource MaterialDesignCaptionTextBlock}"/>
+                                </StackPanel>
+                            </Grid>
+                        </materialDesign:Card>
                     </Grid>
                 </TabItem>
             </TabControl>

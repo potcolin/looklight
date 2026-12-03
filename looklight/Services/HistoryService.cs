@@ -15,7 +15,8 @@ namespace looklight.Services;
 /// </summary>
 public sealed class HistoryService : IHistoryService
 {
-    // 同一输入在同一模型下的结果唯一；换模型等于换一套答案，所以模型也算在唯一键里
+    // 同一输入在同一模型、同一标签页下的结果唯一；换模型等于换一套答案，
+    // 而查词和审句对同一句话给的答案完全不同，所以模型和标签页都算在唯一键里
     private const string CreateTableSql =
         """
         CREATE TABLE IF NOT EXISTS QueryHistory (
@@ -23,21 +24,40 @@ public sealed class HistoryService : IHistoryService
             QueryKey TEXT NOT NULL,
             Input    TEXT NOT NULL,
             Model    TEXT NOT NULL,
+            Scope    TEXT NOT NULL,
             Result   TEXT NOT NULL,
             SavedAt  TEXT NOT NULL,
-            UNIQUE (QueryKey, Model)
+            UNIQUE (QueryKey, Model, Scope)
         );
         """;
 
+    // 老版本的库没有 Scope 列，唯一键只有「输入 + 模型」。表级约束改不了，按 SQLite 官方推荐的做法重建表：
+    // 老记录全是查词结果，搬进新表时统一标成 word
+    private const string RenameOldTableSql = "ALTER TABLE QueryHistory RENAME TO QueryHistory_Old;";
+
+    private const string CopyOldRowsSql =
+        """
+        INSERT INTO QueryHistory (QueryKey, Input, Model, Scope, Result, SavedAt)
+        SELECT QueryKey, Input, Model, 'word', Result, SavedAt FROM QueryHistory_Old;
+        """;
+
+    private const string DropOldTableSql = "DROP TABLE QueryHistory_Old;";
+
+    private const string TableColumnsSql = "SELECT name FROM pragma_table_info('QueryHistory');";
+
     private const string FindSql =
-        "SELECT Result, SavedAt FROM QueryHistory WHERE QueryKey = @key AND Model = @model LIMIT 1;";
+        """
+        SELECT Result, SavedAt FROM QueryHistory
+        WHERE QueryKey = @key AND Model = @model AND Scope = @scope
+        LIMIT 1;
+        """;
 
     // 同一输入重查时覆盖旧结果，时间也跟着更新，表里不会为同一个词堆历史版本
     private const string UpsertSql =
         """
-        INSERT INTO QueryHistory (QueryKey, Input, Model, Result, SavedAt)
-        VALUES (@key, @input, @model, @result, @savedAt)
-        ON CONFLICT (QueryKey, Model) DO UPDATE SET
+        INSERT INTO QueryHistory (QueryKey, Input, Model, Scope, Result, SavedAt)
+        VALUES (@key, @input, @model, @scope, @result, @savedAt)
+        ON CONFLICT (QueryKey, Model, Scope) DO UPDATE SET
             Input   = excluded.Input,
             Result  = excluded.Result,
             SavedAt = excluded.SavedAt;
@@ -69,7 +89,7 @@ public sealed class HistoryService : IHistoryService
         {
             Directory.CreateDirectory(Path.GetDirectoryName(DatabasePath)!);
             using var connection = new SqliteConnection(_connectionString);
-            connection.Execute(CreateTableSql);
+            EnsureSchema(connection);
             _available = true;
         }
         catch (Exception ex)
@@ -78,7 +98,8 @@ public sealed class HistoryService : IHistoryService
         }
     }
 
-    public async Task<HistoryHit?> FindAsync(string input, string model, CancellationToken ct = default)
+    public async Task<HistoryHit?> FindAsync(string input, string model, QueryScope scope,
+        CancellationToken ct = default)
     {
         if (!_available) return null;
 
@@ -86,7 +107,9 @@ public sealed class HistoryService : IHistoryService
         {
             await using var connection = new SqliteConnection(_connectionString);
             var row = await connection.QuerySingleOrDefaultAsync<Row>(
-                new CommandDefinition(FindSql, new { key = NormalizeKey(input), model }, cancellationToken: ct));
+                new CommandDefinition(FindSql,
+                    new { key = NormalizeKey(input), model, scope = ScopeKey(scope) },
+                    cancellationToken: ct));
 
             if (row is null) return null;
 
@@ -109,7 +132,8 @@ public sealed class HistoryService : IHistoryService
         }
     }
 
-    public async Task SaveAsync(string input, string model, string result, CancellationToken ct = default)
+    public async Task SaveAsync(string input, string model, QueryScope scope, string result,
+        CancellationToken ct = default)
     {
         if (!_available || string.IsNullOrWhiteSpace(result)) return;
 
@@ -121,6 +145,7 @@ public sealed class HistoryService : IHistoryService
                 key = NormalizeKey(input),
                 input = input.Trim(),
                 model,
+                scope = ScopeKey(scope),
                 result,
                 savedAt = DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture)
             }, cancellationToken: ct));
@@ -135,6 +160,30 @@ public sealed class HistoryService : IHistoryService
             Debug.WriteLine($"保存查询历史失败: {ex.Message}");
         }
     }
+
+    /// <summary>建表；已有的老库按当前结构重建一次，把原有记录迁过来。</summary>
+    private static void EnsureSchema(SqliteConnection connection)
+    {
+        var columns = connection.Query<string>(TableColumnsSql).ToHashSet();
+        if (columns.Count == 0 || columns.Contains("Scope"))
+        {
+            connection.Execute(CreateTableSql);
+            return;
+        }
+
+        // 重建放在一个事务里：中途失败就整个回滚，老表原样留着，下次启动再试
+        connection.Open();
+        using var transaction = connection.BeginTransaction();
+        connection.Execute(RenameOldTableSql, transaction: transaction);
+        connection.Execute(CreateTableSql, transaction: transaction);
+        connection.Execute(CopyOldRowsSql, transaction: transaction);
+        connection.Execute(DropOldTableSql, transaction: transaction);
+        transaction.Commit();
+    }
+
+    /// <summary>数据库里存的标签页标识。</summary>
+    private static string ScopeKey(QueryScope scope)
+        => scope == QueryScope.Sentence ? "sentence" : "word";
 
     /// <summary>
     /// 命中用的键：去掉首尾空白、把连续空白折成一个空格、转小写，

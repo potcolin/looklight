@@ -88,18 +88,16 @@ public static class ShellBehavior
             Show(window);
     }
 
-    /// <summary>Alt+L：把窗口叫到前台、清空输入框，光标留在输入框里。</summary>
+    /// <summary>Alt+L：把窗口叫到前台、清空两个标签页的输入框，光标留在当前页的输入框里。</summary>
     private static void ClearInput(Window window)
     {
-        // 输入框在「查单词」标签页里：先切回那一页，否则焦点会落到看不见的控件上
-        // （项目同时引用了 WinForms，TabControl 必须写全名才能和 Forms 的重名类型区分开）
-        if (window.FindName("FeatureTabs") is System.Windows.Controls.TabControl tabs)
-            tabs.SelectedIndex = 0;
-
-        // InputBox.Text 双向绑定到 MainViewModel.InputText，直接给 TextBox.Text 赋值会顶掉绑定；
+        // 两个输入框都双向绑定在 ViewModel 上，直接给 TextBox.Text 赋值会顶掉绑定；
         // 走 ViewModel 清空，顺带把输入校验的错误提示一起收掉
         if (window.DataContext is MainViewModel viewModel)
+        {
             viewModel.InputText = "";
+            viewModel.Sentence.InputText = "";
+        }
 
         Show(window);
     }
@@ -109,7 +107,14 @@ public static class ShellBehavior
         window.Show();
         window.WindowState = WindowState.Normal;
         window.Activate();
-        if (window.FindName("InputBox") is System.Windows.Controls.TextBox input)
+
+        // 焦点交给当前标签页的输入框：句子页的输入框在没选中时不在可视树里，抢不到焦点
+        // （项目同时引用了 WinForms，TabControl 必须写全名才能和 Forms 的重名类型区分开）
+        var inputName = window.FindName("FeatureTabs") is System.Windows.Controls.TabControl { SelectedIndex: > 0 }
+            ? "SentenceInputBox"
+            : "InputBox";
+
+        if (window.FindName(inputName) is System.Windows.Controls.TextBox input)
         {
             input.Focus();
             input.SelectAll();

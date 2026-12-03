@@ -69,6 +69,7 @@ namespace looklight
 
             containerRegistry.Register<MainWindow>();
             containerRegistry.Register<MainViewModel>();
+            containerRegistry.Register<SentenceViewModel>();
         }
     }
 }
