@@ -115,6 +115,12 @@ public abstract class QueryViewModel : BindableBase, INotifyDataErrorInfo
     /// <summary>真正取答案的那一步，返回值就是结果区要显示的 Markdown。</summary>
     protected abstract Task<string> FetchAsync(string input, CancellationToken ct);
 
+    /// <summary>
+    /// 查询前的拦截点：拿到校验通过的输入，返回 true 表示这次查询已经被别处接管
+    /// （句子页发现输入其实是一个单词，转去查词页），本页既不查询也不改状态。
+    /// </summary>
+    protected virtual bool TryRedirect(string input) => false;
+
     /// <summary>状态文案变化后的扩展点（宿主可以借此同步窗口底部的状态栏）。</summary>
     protected virtual void OnStatusChanged()
     {
@@ -165,6 +171,9 @@ public abstract class QueryViewModel : BindableBase, INotifyDataErrorInfo
         }
 
         SetValidationError(nameof(InputText), null);
+
+        // 输入其实不是本页能处理的东西时（句子页收到单词），交给别处，本页不进入忙碌状态
+        if (TryRedirect(input)) return;
 
         IsBusy = true;
         StatusText = BusyStatusText;

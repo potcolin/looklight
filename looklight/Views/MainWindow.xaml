@@ -494,6 +494,12 @@
                                                Margin="0,10,0,0"
                                                Opacity="0.45"
                                                Style="{StaticResource MaterialDesignCaptionTextBlock}"/>
+                                    <!-- 单词会被自动接管，这里先说清楚，免得用户以为按了没反应 -->
+                                    <TextBlock Text="只输入一个单词时，会自动切到 word 页查词"
+                                               HorizontalAlignment="Center"
+                                               Margin="0,4,0,0"
+                                               Opacity="0.45"
+                                               Style="{StaticResource MaterialDesignCaptionTextBlock}"/>
                                 </StackPanel>
                             </Grid>
                         </materialDesign:Card>

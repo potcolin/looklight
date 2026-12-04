@@ -21,6 +21,8 @@ public class MainViewModel : QueryViewModel
     private const int MaxSpeakLength = 200;
 
     /// <summary>标签页索引：0 是查词，1 是句子。底部状态栏跟着当前页切换。</summary>
+    private const int WordTabIndex = 0;
+
     private const int SentenceTabIndex = 1;
 
     private readonly IDeepSeekClient _client;
@@ -159,12 +161,15 @@ public class MainViewModel : QueryViewModel
 
         // 只有两个标签页，Ctrl+Tab 就是在两页之间来回切（WPF 自带的切页在自定义模板上会抛异常）
         SwitchTabCommand = new DelegateCommand(
-            () => ActiveTabIndex = ActiveTabIndex == SentenceTabIndex ? 0 : SentenceTabIndex);
+            () => ActiveTabIndex = ActiveTabIndex == SentenceTabIndex ? WordTabIndex : SentenceTabIndex);
 
         // 两个标签页共用一张设置面板：哪一页发现没 Key 都把它展开
         SetupRequired += OnSetupRequired;
         Sentence.SetupRequired += OnSetupRequired;
         Sentence.PropertyChanged += OnSentencePropertyChanged;
+
+        // 句子页收到一个单词时不分析句子，搬到查词页去查词
+        Sentence.WordInputHandler = TreatAsWord;
 
         // 音频开始播放后 MediaPlayer 才可能报解码错误，这里统一接到状态栏
         pronunciation.PlaybackFailed += message => StatusText = $"播放发音失败：{message}";
@@ -182,6 +187,24 @@ public class MainViewModel : QueryViewModel
         => RaisePropertyChanged(nameof(CurrentStatusText));
 
     private void OnSetupRequired(object? sender, EventArgs e) => IsSettingsOpen = true;
+
+    /// <summary>
+    /// 句子页输入的是单个单词时接管：把词搬到查词页、切过去并立刻查词，
+    /// 句子页据此跳过自己那次句子分析。返回 true 表示已经接管。
+    /// </summary>
+    private bool TreatAsWord(string word)
+    {
+        // 词已经搬去查词页，句子页留个空框，免得两页同时显示同一个词
+        Sentence.InputText = "";
+        InputText = word;
+        ActiveTabIndex = WordTabIndex;
+
+        // 查词页正在查时不再插队：词已经填好，那一轮结束后按回车即可再查
+        if (QueryCommand.CanExecute())
+            QueryCommand.Execute();
+
+        return true;
+    }
 
     private void OnSentencePropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
