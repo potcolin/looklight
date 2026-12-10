@@ -12,7 +12,7 @@
         mc:Ignorable="d"
         Title="looklight"
         Height="560" Width="760" MinHeight="380" MinWidth="520"
-        WindowStartupLocation="CenterScreen"
+        WindowStartupLocation="Manual"
         WindowStyle="None"
         Topmost="{Binding IsTopMost}"
         Style="{StaticResource MaterialDesignWindow}"

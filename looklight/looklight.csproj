@@ -12,6 +12,7 @@
 
   <ItemGroup>
     <None Update="config.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Resource Include="Resource\colin-original.ico" />
     <!-- 作为 Resource 嵌入，应用栏里可以直接用 pack URI 引用 -->
     <Resource Include="Resource\colin.ico" />
   </ItemGroup>
