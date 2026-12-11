@@ -26,4 +26,17 @@
     <PackageReference Include="Prism.Wpf" Version="9.0.537" />
   </ItemGroup>
 
+  <!-- 在 Visual Studio 里启动（F5 / Ctrl+F5）前先结束已在运行的实例。
+       否则单实例互斥体会让新进程直接退出，看起来像“没有启动”。
+       只作用于 VS 内的构建；命令行 dotnet build/publish 不执行。 -->
+  <PropertyGroup>
+    <AppProcessName Condition="'$(AppProcessName)' == ''">looklight</AppProcessName>
+  </PropertyGroup>
+
+  <Target Name="StopRunningInstance"
+          BeforeTargets="PrepareForBuild"
+          Condition="'$(BuildingInsideVisualStudio)' == 'true' and '$(DesignTimeBuild)' != 'true'">
+    <Exec Command="taskkill /IM $(AppProcessName).exe /F &gt;nul 2&gt;&amp;1 || exit /b 0" />
+  </Target>
+
 </Project>
