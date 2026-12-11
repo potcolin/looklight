@@ -1,9 +1,9 @@
 ﻿; looklight Inno Setup 脚本
 ; 先用 dotnet publish 把程序发布到 ..\artifacts\publish，再用 ISCC 编译本脚本。
-; 命令行见 README 或发布说明；版本号改下面的 MyAppVersion 即可。
+; 命令行见 README 或发布说明；版本号格式 x.y.z.b，package.ps1 每次打包会自动把构建号 b +1，也可以手动修改。
 
 #define MyAppName "looklight"
-#define MyAppVersion "1.0.0"
+#define MyAppVersion "1.0.0.2"
 #define MyAppPublisher "potcolin"
 #define MyAppExeName "looklight.exe"
 #define PublishDir "..\artifacts\publish"
