@@ -3,7 +3,7 @@
 ; 命令行见 README 或发布说明；版本号格式 x.y.z.b，package.ps1 每次打包会自动把构建号 b +1，也可以手动修改。
 
 #define MyAppName "looklight"
-#define MyAppVersion "1.0.0.2"
+#define MyAppVersion "1.0.1.1"
 #define MyAppPublisher "potcolin"
 #define MyAppExeName "looklight.exe"
 #define PublishDir "..\artifacts\publish"
