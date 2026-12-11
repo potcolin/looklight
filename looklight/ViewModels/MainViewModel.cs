@@ -96,6 +96,9 @@ public class MainViewModel : QueryViewModel
     /// <summary>句子标签页自己的 ViewModel，界面按 Sentence.xxx 绑定。</summary>
     public SentenceViewModel Sentence { get; }
 
+    /// <summary>程序版本号，取自程序集；打包时 package.ps1 通过 -p:Version 写入 x.y.z.b。</summary>
+    public string AppVersion { get; } = typeof(MainViewModel).Assembly.GetName().Version?.ToString() ?? "";
+
     /// <summary>当前显示的标签页，和 TabControl 双向绑定。</summary>
     public int ActiveTabIndex
     {
