@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Text.RegularExpressions;
@@ -25,17 +26,27 @@ public class MainViewModel : QueryViewModel
 
     private const int SentenceTabIndex = 1;
 
+    /// <summary>历史下拉最多列出的条数。</summary>
+    private const int HistorySearchLimit = 10;
+
+    /// <summary>输入停顿多久后才查历史，避免每个按键都开一次数据库连接。</summary>
+    private static readonly TimeSpan HistorySearchDelay = TimeSpan.FromMilliseconds(120);
+
     private readonly IDeepSeekClient _client;
     private readonly IConfigService _configService;
     private readonly IStartupService _startupService;
     private readonly IPronunciationService _pronunciation;
+    private readonly IHistoryService _history;
 
     private string _apiKeyInput = "";
     private bool _isPreparingAudio;
     private bool _isSettingsOpen;
     private bool _isTopMost = true;
     private bool _isAutoStartEnabled;
+    private bool _isHistoryListVisible;
+    private bool _suppressHistorySearch;
     private int _activeTabIndex;
+    private CancellationTokenSource? _historySearchCancellation;
 
     /// <summary>设置面板里待保存的 API Key（保存成功后立即清空）。</summary>
     public string ApiKeyInput
@@ -99,6 +110,16 @@ public class MainViewModel : QueryViewModel
     /// <summary>程序版本号，取自程序集；打包时 package.ps1 通过 -p:Version 写入 x.y.z.b。</summary>
     public string AppVersion { get; } = typeof(MainViewModel).Assembly.GetName().Version?.ToString() ?? "";
 
+    /// <summary>输入框下方显示的、与当前输入匹配的历史查词记录。</summary>
+    public ObservableCollection<HistoryItem> HistoryItems { get; } = new();
+
+    /// <summary>历史列表是否展开；没有匹配项或开始查询时收起。</summary>
+    public bool IsHistoryListVisible
+    {
+        get => _isHistoryListVisible;
+        private set => SetProperty(ref _isHistoryListVisible, value);
+    }
+
     /// <summary>当前显示的标签页，和 TabControl 双向绑定。</summary>
     public int ActiveTabIndex
     {
@@ -121,6 +142,7 @@ public class MainViewModel : QueryViewModel
     public DelegateCommand PlayBritishCommand { get; }
     public DelegateCommand PlayAmericanCommand { get; }
     public DelegateCommand SwitchTabCommand { get; }
+    public DelegateCommand<HistoryItem> SelectHistoryCommand { get; }
 
     protected override string IdleButtonText => "查询";
 
@@ -140,6 +162,7 @@ public class MainViewModel : QueryViewModel
         _client = client;
         _startupService = startupService;
         _pronunciation = pronunciation;
+        _history = history;
         Sentence = sentence;
 
         // 以注册表为准：用户可能在外部删掉了启动项
@@ -161,6 +184,7 @@ public class MainViewModel : QueryViewModel
         ToggleSettingsCommand = new DelegateCommand(() => IsSettingsOpen = !IsSettingsOpen);
         ToggleTopMostCommand = new DelegateCommand(() => IsTopMost = !IsTopMost);
         OpenApiKeyPageCommand = new DelegateCommand(OpenApiKeyPage);
+        SelectHistoryCommand = new DelegateCommand<HistoryItem>(SelectHistory);
 
         // 只有两个标签页，Ctrl+Tab 就是在两页之间来回切（WPF 自带的切页在自定义模板上会抛异常）
         SwitchTabCommand = new DelegateCommand(
@@ -173,6 +197,9 @@ public class MainViewModel : QueryViewModel
 
         // 句子页收到一个单词时不分析句子，搬到查词页去查词
         Sentence.WordInputHandler = TreatAsWord;
+
+        // 查词页输入实时联动历史列表；开始查询（忙碌）时收起列表
+        PropertyChanged += OnMainPropertyChanged;
 
         // 音频开始播放后 MediaPlayer 才可能报解码错误，这里统一接到状态栏
         pronunciation.PlaybackFailed += message => StatusText = $"播放发音失败：{message}";
@@ -214,6 +241,103 @@ public class MainViewModel : QueryViewModel
         if (e.PropertyName == nameof(SentenceViewModel.StatusText))
             RaisePropertyChanged(nameof(CurrentStatusText));
     }
+
+    private void OnMainPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(InputText))
+            RefreshHistorySearch();
+        else if (e.PropertyName == nameof(IsBusy) && IsBusy)
+            HideHistory();
+    }
+
+    /// <summary>输入变化后取消上一次搜索，稍等片刻再按当前输入查历史。</summary>
+    private void RefreshHistorySearch()
+    {
+        if (_suppressHistorySearch) return;
+
+        CancelHistorySearch();
+        var query = InputText.Trim();
+        if (query.Length == 0 || IsBusy)
+        {
+            HideHistory();
+            return;
+        }
+
+        var cts = new CancellationTokenSource();
+        _historySearchCancellation = cts;
+        _ = SearchHistoryAsync(query, cts);
+    }
+
+    private async Task SearchHistoryAsync(string query, CancellationTokenSource cts)
+    {
+        try
+        {
+            await Task.Delay(HistorySearchDelay, cts.Token);
+            var entries = await _history.SearchAsync(
+                query, _configService.Config.Model, QueryScope.Word, HistorySearchLimit, cts.Token);
+
+            // 等结果期间输入可能已经变了，只采用最后一次搜索的结果
+            if (cts.Token.IsCancellationRequested || !ReferenceEquals(_historySearchCancellation, cts)) return;
+
+            HistoryItems.Clear();
+            foreach (var entry in entries)
+                HistoryItems.Add(new HistoryItem(entry.Input, FormatSavedAt(entry.SavedAt)));
+
+            IsHistoryListVisible = HistoryItems.Count > 0;
+        }
+        catch (OperationCanceledException)
+        {
+            // 被下一次输入或查询取消，保持现状
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"搜索查询历史失败: {ex.Message}");
+        }
+        finally
+        {
+            if (ReferenceEquals(_historySearchCancellation, cts))
+                _historySearchCancellation = null;
+            cts.Dispose();
+        }
+    }
+
+    /// <summary>点击历史项：把输入填回输入框并立即显示这条历史的结果。</summary>
+    private void SelectHistory(HistoryItem item)
+    {
+        HideHistory();
+
+        // 填回输入框本身会触发实时搜索，这里挡掉，避免刚选完列表又弹出来
+        _suppressHistorySearch = true;
+        try
+        {
+            InputText = item.Input;
+        }
+        finally
+        {
+            _suppressHistorySearch = false;
+        }
+
+        if (QueryCommand.CanExecute())
+            QueryCommand.Execute();
+    }
+
+    private void CancelHistorySearch()
+    {
+        _historySearchCancellation?.Cancel();
+        _historySearchCancellation = null;
+    }
+
+    private void HideHistory()
+    {
+        CancelHistorySearch();
+        HistoryItems.Clear();
+        IsHistoryListVisible = false;
+    }
+
+    private static string FormatSavedAt(DateTimeOffset savedAt)
+        => savedAt == DateTimeOffset.MinValue
+            ? ""
+            : savedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm");
 
     /// <summary>
     /// 只有英文内容才念：纯中文没有英文读音，超长内容也不适合整段朗读。
@@ -290,3 +414,6 @@ public class MainViewModel : QueryViewModel
         }
     }
 }
+
+/// <summary>历史列表里展示的一条查词记录。</summary>
+public sealed record HistoryItem(string Input, string SavedAtText);

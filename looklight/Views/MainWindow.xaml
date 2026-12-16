@@ -51,6 +51,32 @@
             </Setter>
         </Style>
 
+        <!-- 历史下拉里的一行：整行可点，悬停铺一层淡灰 -->
+        <Style x:Key="HistoryItemButton" TargetType="{x:Type Button}">
+            <Setter Property="Foreground" Value="#DD000000"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Padding" Value="12,7"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type Button}">
+                        <Border x:Name="Background" Background="Transparent" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Background" Property="Background" Value="#14000000"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Background" Property="Background" Value="#26000000"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <!-- 标签条：只画标签头，内容交给下面那个 TabControl，用来把标签头嵌进顶部应用栏 -->
         <Style x:Key="FeatureTabHeaderStrip" TargetType="{x:Type TabControl}">
             <Setter Property="Template">
@@ -303,6 +329,7 @@
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
 
@@ -370,8 +397,52 @@
                             </StackPanel>
                         </Grid>
 
+                        <!-- 实时历史搜索：按当前输入列出匹配的历史查词记录，点击填入并显示结果 -->
+                        <materialDesign:Card Grid.Row="1"
+                                             Margin="0,0,0,10"
+                                             Padding="0"
+                                             Style="{StaticResource MaterialDesignOutlinedCard}"
+                                             Visibility="{Binding IsHistoryListVisible, Converter={StaticResource BoolToVis}}">
+                            <StackPanel>
+                                <TextBlock Text="历史记录"
+                                           Margin="12,8,12,4"
+                                           Style="{StaticResource MaterialDesignCaptionTextBlock}"
+                                           Opacity="0.6"/>
+                                <ScrollViewer MaxHeight="180"
+                                              VerticalScrollBarVisibility="Auto"
+                                              HorizontalScrollBarVisibility="Disabled">
+                                    <ItemsControl ItemsSource="{Binding HistoryItems}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Button Style="{StaticResource HistoryItemButton}"
+                                                        Command="{Binding DataContext.SelectHistoryCommand, RelativeSource={RelativeSource AncestorType={x:Type Window}}}"
+                                                        CommandParameter="{Binding}">
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*"/>
+                                                            <ColumnDefinition Width="Auto"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBlock Grid.Column="0"
+                                                                   Text="{Binding Input}"
+                                                                   TextTrimming="CharacterEllipsis"
+                                                                   VerticalAlignment="Center"/>
+                                                        <TextBlock Grid.Column="1"
+                                                                   Text="{Binding SavedAtText}"
+                                                                   Margin="12,0,0,0"
+                                                                   Opacity="0.55"
+                                                                   Style="{StaticResource MaterialDesignCaptionTextBlock}"
+                                                                   VerticalAlignment="Center"/>
+                                                    </Grid>
+                                                </Button>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
+                            </StackPanel>
+                        </materialDesign:Card>
+
                         <!-- 查询进度 -->
-                        <ProgressBar Grid.Row="1"
+                        <ProgressBar Grid.Row="2"
                                      Height="3"
                                      Margin="0,2,0,0"
                                      Style="{StaticResource MaterialDesignLinearProgressBar}"
@@ -379,7 +450,7 @@
                                      Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}"/>
 
                         <!-- 结果区（Markdown 渲染） -->
-                        <materialDesign:Card Grid.Row="2"
+                        <materialDesign:Card Grid.Row="3"
                                              Margin="0,10,0,0"
                                              Style="{StaticResource MaterialDesignElevatedCard}"
                                              materialDesign:ElevationAssist.Elevation="Dp2">

@@ -52,6 +52,15 @@ public sealed class HistoryService : IHistoryService
         LIMIT 1;
         """;
 
+    // 输入片段匹配归一化后的 QueryKey；instr 直接做子串查找，不需要处理 LIKE 通配符转义
+    private const string SearchSql =
+        """
+        SELECT Input, SavedAt FROM QueryHistory
+        WHERE Model = @model AND Scope = @scope AND instr(QueryKey, @key) > 0
+        ORDER BY SavedAt DESC
+        LIMIT @limit;
+        """;
+
     // 同一输入重查时覆盖旧结果，时间也跟着更新，表里不会为同一个词堆历史版本
     private const string UpsertSql =
         """
@@ -113,12 +122,7 @@ public sealed class HistoryService : IHistoryService
 
             if (row is null) return null;
 
-            var savedAt = DateTimeOffset.TryParse(
-                row.SavedAt, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsed)
-                ? parsed
-                : DateTimeOffset.MinValue;
-
-            return new HistoryHit(row.Result, savedAt);
+            return new HistoryHit(row.Result, ParseSavedAt(row.SavedAt));
         }
         catch (OperationCanceledException)
         {
@@ -161,6 +165,40 @@ public sealed class HistoryService : IHistoryService
         }
     }
 
+    public async Task<IReadOnlyList<HistoryEntry>> SearchAsync(string input, string model, QueryScope scope,
+        int limit = 10, CancellationToken ct = default)
+    {
+        if (!_available || limit <= 0) return Array.Empty<HistoryEntry>();
+
+        var key = NormalizeKey(input);
+        if (key.Length == 0) return Array.Empty<HistoryEntry>();
+
+        try
+        {
+            await using var connection = new SqliteConnection(_connectionString);
+            var rows = await connection.QueryAsync<SearchRow>(new CommandDefinition(SearchSql,
+                new { key, model, scope = ScopeKey(scope), limit }, cancellationToken: ct));
+            return rows
+                .Select(row => new HistoryEntry(row.Input, ParseSavedAt(row.SavedAt)))
+                .ToList();
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            // 和读取单条历史一样，搜索失败只当作没有匹配
+            Debug.WriteLine($"搜索查询历史失败: {ex.Message}");
+            return Array.Empty<HistoryEntry>();
+        }
+    }
+
+    private static DateTimeOffset ParseSavedAt(string value)
+        => DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsed)
+            ? parsed
+            : DateTimeOffset.MinValue;
+
     /// <summary>建表；已有的老库按当前结构重建一次，把原有记录迁过来。</summary>
     private static void EnsureSchema(SqliteConnection connection)
     {
@@ -195,6 +233,12 @@ public sealed class HistoryService : IHistoryService
     private sealed class Row
     {
         public string Result { get; init; } = "";
+        public string SavedAt { get; init; } = "";
+    }
+
+    private sealed class SearchRow
+    {
+        public string Input { get; init; } = "";
         public string SavedAt { get; init; } = "";
     }
 }
