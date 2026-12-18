@@ -21,10 +21,12 @@ public class MainViewModel : QueryViewModel
     /// <summary>句子也能朗读，但太长的内容不适合整段念出来。</summary>
     private const int MaxSpeakLength = 200;
 
-    /// <summary>标签页索引：0 是查词，1 是句子。底部状态栏跟着当前页切换。</summary>
+    /// <summary>标签页索引：0 是查词，1 是句子，2 是按模板提问。底部状态栏跟着当前页切换。</summary>
     private const int WordTabIndex = 0;
 
     private const int SentenceTabIndex = 1;
+
+    private const int AskTabIndex = 2;
 
     /// <summary>历史下拉最多列出的条数。</summary>
     private const int HistorySearchLimit = 10;
@@ -40,7 +42,6 @@ public class MainViewModel : QueryViewModel
 
     private string _apiKeyInput = "";
     private bool _isPreparingAudio;
-    private bool _isSettingsOpen;
     private bool _isTopMost = true;
     private bool _isAutoStartEnabled;
     private bool _isHistoryListVisible;
@@ -59,11 +60,8 @@ public class MainViewModel : QueryViewModel
         }
     }
 
-    public bool IsSettingsOpen
-    {
-        get => _isSettingsOpen;
-        set => SetProperty(ref _isSettingsOpen, value);
-    }
+    /// <summary>首次启动时是否还没配置 API Key，主窗口据此自动弹出设置对话框。</summary>
+    public bool NeedsApiKeySetup { get; }
 
     /// <summary>主窗口是否置顶显示（默认开启），由应用栏的图钉按钮切换。</summary>
     public bool IsTopMost
@@ -107,6 +105,9 @@ public class MainViewModel : QueryViewModel
     /// <summary>句子标签页自己的 ViewModel，界面按 Sentence.xxx 绑定。</summary>
     public SentenceViewModel Sentence { get; }
 
+    /// <summary>按模板提问标签页自己的 ViewModel，界面按 Ask.xxx 绑定。</summary>
+    public AskViewModel Ask { get; }
+
     /// <summary>程序版本号，取自程序集；打包时 package.ps1 通过 -p:Version 写入 x.y.z.b。</summary>
     public string AppVersion { get; } = typeof(MainViewModel).Assembly.GetName().Version?.ToString() ?? "";
 
@@ -132,11 +133,21 @@ public class MainViewModel : QueryViewModel
     }
 
     /// <summary>底部状态栏显示当前标签页自己的状态，切页时跟着换。</summary>
-    public string CurrentStatusText
-        => ActiveTabIndex == SentenceTabIndex ? Sentence.StatusText : StatusText;
+    public string CurrentStatusText => ActiveTabIndex switch
+    {
+        SentenceTabIndex => Sentence.StatusText,
+        AskTabIndex => Ask.StatusText,
+        _ => StatusText
+    };
+
+    /// <summary>请求打开设置对话框（右上角齿轮，或某页发现没配 API Key 时）。</summary>
+    public event EventHandler? SettingsRequested;
+
+    /// <summary>API Key 保存成功，设置对话框据此关闭。</summary>
+    public event EventHandler? ApiKeySaved;
 
     public DelegateCommand SaveApiKeyCommand { get; }
-    public DelegateCommand ToggleSettingsCommand { get; }
+    public DelegateCommand OpenSettingsCommand { get; }
     public DelegateCommand ToggleTopMostCommand { get; }
     public DelegateCommand OpenApiKeyPageCommand { get; }
     public DelegateCommand PlayBritishCommand { get; }
@@ -155,7 +166,7 @@ public class MainViewModel : QueryViewModel
     protected override int MaxInputLength => InputLengthLimit;
 
     public MainViewModel(IConfigService configService, IDeepSeekClient client, IStartupService startupService,
-        IPronunciationService pronunciation, IHistoryService history, SentenceViewModel sentence)
+        IPronunciationService pronunciation, IHistoryService history, SentenceViewModel sentence, AskViewModel ask)
         : base(configService, history)
     {
         _configService = configService;
@@ -164,6 +175,7 @@ public class MainViewModel : QueryViewModel
         _pronunciation = pronunciation;
         _history = history;
         Sentence = sentence;
+        Ask = ask;
 
         // 以注册表为准：用户可能在外部删掉了启动项
         _isAutoStartEnabled = startupService.IsEnabled;
@@ -181,19 +193,25 @@ public class MainViewModel : QueryViewModel
             .ObservesProperty(() => IsPreparingAudio);
 
         SaveApiKeyCommand = new DelegateCommand(SaveApiKey);
-        ToggleSettingsCommand = new DelegateCommand(() => IsSettingsOpen = !IsSettingsOpen);
+        OpenSettingsCommand = new DelegateCommand(RequestSettings);
         ToggleTopMostCommand = new DelegateCommand(() => IsTopMost = !IsTopMost);
         OpenApiKeyPageCommand = new DelegateCommand(OpenApiKeyPage);
         SelectHistoryCommand = new DelegateCommand<HistoryItem>(SelectHistory);
 
-        // 只有两个标签页，Ctrl+Tab 就是在两页之间来回切（WPF 自带的切页在自定义模板上会抛异常）
-        SwitchTabCommand = new DelegateCommand(
-            () => ActiveTabIndex = ActiveTabIndex == SentenceTabIndex ? WordTabIndex : SentenceTabIndex);
+        // Ctrl+Tab 依次轮换三个标签页（WPF 自带的切页在自定义模板上会抛异常）
+        SwitchTabCommand = new DelegateCommand(() => ActiveTabIndex = ActiveTabIndex switch
+        {
+            WordTabIndex => SentenceTabIndex,
+            SentenceTabIndex => AskTabIndex,
+            _ => WordTabIndex
+        });
 
-        // 两个标签页共用一张设置面板：哪一页发现没 Key 都把它展开
+        // 三个标签页共用一张设置面板：哪一页发现没 Key 都把它展开
         SetupRequired += OnSetupRequired;
         Sentence.SetupRequired += OnSetupRequired;
-        Sentence.PropertyChanged += OnSentencePropertyChanged;
+        Sentence.PropertyChanged += OnChildPropertyChanged;
+        Ask.SetupRequired += OnSetupRequired;
+        Ask.PropertyChanged += OnChildPropertyChanged;
 
         // 句子页收到一个单词时不分析句子，搬到查词页去查词
         Sentence.WordInputHandler = TreatAsWord;
@@ -204,9 +222,12 @@ public class MainViewModel : QueryViewModel
         // 音频开始播放后 MediaPlayer 才可能报解码错误，这里统一接到状态栏
         pronunciation.PlaybackFailed += message => StatusText = $"播放发音失败：{message}";
 
-        // 没有 Key 时直接展开设置面板，省得用户对着"未配置"发呆却找不到入口
-        IsSettingsOpen = string.IsNullOrWhiteSpace(configService.Config.ApiKey);
-        StatusText = IsSettingsOpen ? "尚未配置 API Key，请在下方填写" : "就绪";
+        // 没有 Key 时主窗口显示后自动弹出设置对话框，省得用户对着"未配置"发呆却找不到入口
+        NeedsApiKeySetup = string.IsNullOrWhiteSpace(configService.Config.ApiKey);
+        StatusText = NeedsApiKeySetup ? "尚未配置 API Key，请点击右上角设置填写" : "就绪";
+
+        // 异步从数据库加载 ask 页的提问模板，不阻塞启动
+        _ = Ask.LoadPatternsAsync();
     }
 
     protected override Task<string> FetchAsync(string input, CancellationToken ct)
@@ -216,7 +237,9 @@ public class MainViewModel : QueryViewModel
     protected override void OnStatusChanged()
         => RaisePropertyChanged(nameof(CurrentStatusText));
 
-    private void OnSetupRequired(object? sender, EventArgs e) => IsSettingsOpen = true;
+    private void OnSetupRequired(object? sender, EventArgs e) => RequestSettings();
+
+    private void RequestSettings() => SettingsRequested?.Invoke(this, EventArgs.Empty);
 
     /// <summary>
     /// 句子页输入的是单个单词时接管：把词搬到查词页、切过去并立刻查词，
@@ -236,9 +259,9 @@ public class MainViewModel : QueryViewModel
         return true;
     }
 
-    private void OnSentencePropertyChanged(object? sender, PropertyChangedEventArgs e)
+    private void OnChildPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(SentenceViewModel.StatusText))
+        if (e.PropertyName == nameof(QueryViewModel.StatusText))
             RaisePropertyChanged(nameof(CurrentStatusText));
     }
 
@@ -393,8 +416,8 @@ public class MainViewModel : QueryViewModel
         {
             _configService.SaveApiKey(key);
             ApiKeyInput = "";
-            IsSettingsOpen = false;
             StatusText = "API Key 已保存";
+            ApiKeySaved?.Invoke(this, EventArgs.Empty);
         }
         catch (Exception ex)
         {

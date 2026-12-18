@@ -108,7 +108,7 @@ public sealed class HistoryService : IHistoryService
     }
 
     public async Task<HistoryHit?> FindAsync(string input, string model, QueryScope scope,
-        CancellationToken ct = default)
+        string? discriminator = null, CancellationToken ct = default)
     {
         if (!_available) return null;
 
@@ -117,7 +117,7 @@ public sealed class HistoryService : IHistoryService
             await using var connection = new SqliteConnection(_connectionString);
             var row = await connection.QuerySingleOrDefaultAsync<Row>(
                 new CommandDefinition(FindSql,
-                    new { key = NormalizeKey(input), model, scope = ScopeKey(scope) },
+                    new { key = NormalizeKey(input), model, scope = ScopeKey(scope, discriminator) },
                     cancellationToken: ct));
 
             if (row is null) return null;
@@ -137,7 +137,7 @@ public sealed class HistoryService : IHistoryService
     }
 
     public async Task SaveAsync(string input, string model, QueryScope scope, string result,
-        CancellationToken ct = default)
+        string? discriminator = null, CancellationToken ct = default)
     {
         if (!_available || string.IsNullOrWhiteSpace(result)) return;
 
@@ -149,7 +149,7 @@ public sealed class HistoryService : IHistoryService
                 key = NormalizeKey(input),
                 input = input.Trim(),
                 model,
-                scope = ScopeKey(scope),
+                scope = ScopeKey(scope, discriminator),
                 result,
                 savedAt = DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture)
             }, cancellationToken: ct));
@@ -219,9 +219,17 @@ public sealed class HistoryService : IHistoryService
         transaction.Commit();
     }
 
-    /// <summary>数据库里存的标签页标识。</summary>
-    private static string ScopeKey(QueryScope scope)
-        => scope == QueryScope.Sentence ? "sentence" : "word";
+    /// <summary>数据库里存的标签页标识；带区分标识时写成「标签页:区分标识」。</summary>
+    private static string ScopeKey(QueryScope scope, string? discriminator = null)
+    {
+        var key = scope switch
+        {
+            QueryScope.Sentence => "sentence",
+            QueryScope.Ask => "ask",
+            _ => "word"
+        };
+        return string.IsNullOrEmpty(discriminator) ? key : $"{key}:{discriminator}";
+    }
 
     /// <summary>
     /// 命中用的键：去掉首尾空白、把连续空白折成一个空格、转小写，

@@ -1,0 +1,105 @@
+<Window x:Class="looklight.Views.SettingsDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
+        xmlns:shell="clr-namespace:looklight.Behaviors"
+        Title="设置"
+        Width="540"
+        SizeToContent="Height"
+        WindowStyle="None"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource MaterialDesignPaper}"
+        FontFamily="{DynamicResource MaterialDesignFont}">
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="0" ResizeBorderThickness="0" GlassFrameThickness="0" CornerRadius="0"/>
+    </WindowChrome.WindowChrome>
+
+    <DockPanel>
+        <!-- 兼作标题栏：空白处可拖动，右侧关闭按钮 -->
+        <materialDesign:ColorZone DockPanel.Dock="Top"
+                                  Mode="PrimaryMid"
+                                  Padding="14,0,0,0"
+                                  materialDesign:ElevationAssist.Elevation="Dp3"
+                                  shell:WindowBehavior.IsDragArea="True">
+            <DockPanel>
+                <Button DockPanel.Dock="Right"
+                        Style="{StaticResource BannerIconButton}"
+                        ToolTip="关闭"
+                        Click="OnCloseClick">
+                    <materialDesign:PackIcon Kind="Close" Width="18" Height="18"/>
+                </Button>
+                <TextBlock Text="设置"
+                           Foreground="White"
+                           FontSize="16"
+                           FontWeight="Medium"
+                           VerticalAlignment="Center"/>
+            </DockPanel>
+        </materialDesign:ColorZone>
+
+        <StackPanel Margin="18,16,18,14">
+            <TextBlock Style="{StaticResource MaterialDesignBody2TextBlock}"
+                       TextWrapping="Wrap"
+                       Opacity="0.75"
+                       Text="API Key 只保存在本机（%APPDATA%\looklight\settings.json），不会写入仓库里的 config.json。"/>
+            <Grid Margin="0,12,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <PasswordBox Grid.Column="0"
+                             Style="{StaticResource MaterialDesignOutlinedPasswordBox}"
+                             materialDesign:HintAssist.Hint="API Key"
+                             shell:FocusBehavior.AutoFocus="True"
+                             shell:PasswordBoxBehavior.BoundPassword="{Binding ApiKeyInput, Mode=TwoWay, ValidatesOnNotifyDataErrors=True}">
+                    <PasswordBox.InputBindings>
+                        <KeyBinding Key="Enter" Command="{Binding SaveApiKeyCommand}"/>
+                    </PasswordBox.InputBindings>
+                </PasswordBox>
+                <Button Grid.Column="1"
+                        Margin="10,0,0,0"
+                        Height="40"
+                        VerticalAlignment="Bottom"
+                        Style="{StaticResource MaterialDesignRaisedButton}"
+                        Content="保存"
+                        Command="{Binding SaveApiKeyCommand}"/>
+                <Button Grid.Column="2"
+                        Margin="8,0,0,0"
+                        Height="40"
+                        VerticalAlignment="Bottom"
+                        Style="{StaticResource MaterialDesignOutlinedButton}"
+                        Content="获取 Key"
+                        ToolTip="在浏览器中打开 DeepSeek 平台的 API Keys 页面"
+                        Command="{Binding OpenApiKeyPageCommand}"/>
+            </Grid>
+
+            <Separator Margin="0,14,0,6" Background="{DynamicResource MaterialDesignDivider}"/>
+
+            <!-- 开机自启动：写当前用户的启动项，不需要管理员权限 -->
+            <DockPanel Margin="0,4,0,0">
+                <ToggleButton DockPanel.Dock="Left"
+                              VerticalAlignment="Center"
+                              Style="{StaticResource MaterialDesignSwitchToggleButton}"
+                              ToolTip="登录 Windows 后自动启动 looklight"
+                              IsChecked="{Binding IsAutoStartEnabled, Mode=TwoWay}"/>
+                <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
+                    <TextBlock Text="开机自启动"
+                               Style="{StaticResource MaterialDesignBody2TextBlock}"/>
+                    <TextBlock Text="启动项写在当前用户下（注册表 Run），无需管理员权限；开关状态同时记在 settings.json"
+                               Style="{StaticResource MaterialDesignCaptionTextBlock}"
+                               Opacity="0.6"
+                               TextWrapping="Wrap"/>
+                </StackPanel>
+            </DockPanel>
+
+            <!-- 保存失败、自启动设置失败等反馈 -->
+            <TextBlock Margin="0,12,0,0"
+                       Text="{Binding StatusText}"
+                       Style="{StaticResource MaterialDesignCaptionTextBlock}"
+                       Opacity="0.7"
+                       TextTrimming="CharacterEllipsis"/>
+        </StackPanel>
+    </DockPanel>
+</Window>

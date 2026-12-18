@@ -74,6 +74,9 @@ public sealed class DeepSeekClient : IDeepSeekClient
         - 不要重复整段原句，不要多余的开场白和客套话。
         """;
 
+    /// <summary>AskPattern 里代表用户输入内容的占位符。</summary>
+    public const string AskPlaceholder = "{input}";
+
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(60) };
 
     private readonly IConfigService _configService;
@@ -92,21 +95,35 @@ public sealed class DeepSeekClient : IDeepSeekClient
     public async Task<string> AnalyzeSentenceAsync(string sentence, CancellationToken ct = default)
         => await CompleteAsync(SentencePromptTemplate, sentence, ct);
 
-    /// <summary>两个功能只在系统提示上不同，请求、鉴权和取内容的逻辑都走这里。</summary>
-    private async Task<string> CompleteAsync(string systemPrompt, string userContent, CancellationToken ct)
+    public async Task<string> AskAsync(string pattern, string input, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(pattern))
+            throw new InvalidOperationException(
+                $"尚未配置 AskPattern，请在 config.json 中填写（用 {AskPlaceholder} 表示输入内容）。");
+        if (!pattern.Contains(AskPlaceholder, StringComparison.Ordinal))
+            throw new InvalidOperationException(
+                $"config.json 的 AskPattern 缺少占位符 {AskPlaceholder}。");
+
+        // 模板本身就是完整的提问，替换占位符后直接作为用户消息发送，不再附加系统提示
+        return await CompleteAsync(null, pattern.Replace(AskPlaceholder, input, StringComparison.Ordinal), ct);
+    }
+
+    /// <summary>各功能只在系统提示上不同，请求、鉴权和取内容的逻辑都走这里；systemPrompt 为空时只发用户消息。</summary>
+    private async Task<string> CompleteAsync(string? systemPrompt, string userContent, CancellationToken ct)
     {
         var config = _configService.Config;
         if (string.IsNullOrWhiteSpace(config.ApiKey))
             throw new InvalidOperationException("尚未配置 API Key，请点击主窗口的「设置 API Key」填写。");
 
+        var messages = new List<object>(2);
+        if (!string.IsNullOrWhiteSpace(systemPrompt))
+            messages.Add(new { role = "system", content = systemPrompt });
+        messages.Add(new { role = "user", content = userContent });
+
         var payload = new
         {
             model = config.Model,
-            messages = new object[]
-            {
-                new { role = "system", content = systemPrompt },
-                new { role = "user", content = userContent }
-            },
+            messages,
             temperature = 0.3,
             // 词典查询和句子审阅都用不上推理：关掉默认开启的思考模式，省下思维链那部分输出 token，也快得多
             thinking = new { type = "disabled" }

@@ -66,10 +66,12 @@ namespace looklight
             containerRegistry.RegisterSingleton<IPronunciationSource, YoudaoVoiceSource>();
             containerRegistry.RegisterSingleton<IPronunciationService, PronunciationService>();
             containerRegistry.RegisterSingleton<IHistoryService, HistoryService>();
+            containerRegistry.RegisterSingleton<IAskPatternService, AskPatternService>();
 
             containerRegistry.Register<MainWindow>();
             containerRegistry.Register<MainViewModel>();
             containerRegistry.Register<SentenceViewModel>();
+            containerRegistry.Register<AskViewModel>();
         }
     }
 }

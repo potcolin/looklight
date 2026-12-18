@@ -12,6 +12,9 @@ public class AppConfig
 
     /// <summary>优先使用的发音源名字，对应 IPronunciationSource.Name；其余已注册的源作为降级备用。</summary>
     public string PronunciationSource { get; set; } = "youdao";
+
+    /// <summary>ask 标签页的提问模板，占位符 {input} 会替换成用户的输入内容。</summary>
+    public string AskPattern { get; set; } = "";
 }
 
 /// <summary>用户自己填写、只存在本机的内容，不随仓库发布。</summary>
@@ -70,14 +73,15 @@ public sealed class ConfigService : IConfigService
     {
         var config = new AppConfig();
 
-        // config.json 会随仓库发布，因此只取它的 Endpoint / Model / PronunciationSource；其中的 ApiKey 一律忽略，
-        // 免得有人把真实密钥写回这个会被提交的文件。
+        // config.json 会随仓库发布，因此只取它的 Endpoint / Model / PronunciationSource / AskPattern；
+        // 其中的 ApiKey 一律忽略，免得有人把真实密钥写回这个会被提交的文件。
         var shipped = ReadJson<AppConfig>(configPath);
         if (shipped is not null)
         {
             if (!string.IsNullOrWhiteSpace(shipped.Endpoint)) config.Endpoint = shipped.Endpoint;
             if (!string.IsNullOrWhiteSpace(shipped.Model)) config.Model = shipped.Model;
             if (!string.IsNullOrWhiteSpace(shipped.PronunciationSource)) config.PronunciationSource = shipped.PronunciationSource;
+            if (shipped.AskPattern is not null) config.AskPattern = shipped.AskPattern;
         }
 
         return config;

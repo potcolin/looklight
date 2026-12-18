@@ -88,15 +88,16 @@ public static class ShellBehavior
             Show(window);
     }
 
-    /// <summary>Alt+L：把窗口叫到前台、清空两个标签页的输入框，光标留在当前页的输入框里。</summary>
+    /// <summary>Alt+L：把窗口叫到前台、清空所有标签页的输入框，光标留在当前页的输入框里。</summary>
     private static void ClearInput(Window window)
     {
-        // 两个输入框都双向绑定在 ViewModel 上，直接给 TextBox.Text 赋值会顶掉绑定；
+        // 各输入框都双向绑定在 ViewModel 上，直接给 TextBox.Text 赋值会顶掉绑定；
         // 走 ViewModel 清空，顺带把输入校验的错误提示一起收掉
         if (window.DataContext is MainViewModel viewModel)
         {
             viewModel.InputText = "";
             viewModel.Sentence.InputText = "";
+            viewModel.Ask.InputText = "";
         }
 
         Show(window);
@@ -108,10 +109,15 @@ public static class ShellBehavior
         window.WindowState = WindowState.Normal;
         window.Activate();
 
-        // 焦点交给当前标签页的输入框：句子页的输入框在没选中时不在可视树里，抢不到焦点
+        // 焦点交给当前标签页的输入框：其他页的输入框在没选中时不在可视树里，抢不到焦点
         // （项目同时引用了 WinForms，TabControl 必须写全名才能和 Forms 的重名类型区分开）
-        var inputName = window.FindName("FeatureTabs") is System.Windows.Controls.TabControl { SelectedIndex: > 0 }
-            ? "SentenceInputBox"
+        var inputName = window.FindName("FeatureTabs") is System.Windows.Controls.TabControl tabs
+            ? tabs.SelectedIndex switch
+            {
+                1 => "SentenceInputBox",
+                2 => "AskInputBox",
+                _ => "InputBox"
+            }
             : "InputBox";
 
         if (window.FindName(inputName) is System.Windows.Controls.TextBox input)

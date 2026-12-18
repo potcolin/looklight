@@ -24,32 +24,7 @@
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVis"/>
 
-        <!-- 应用栏右侧的窗口按钮：整块矩形都是点击热区（不是图标那一小片圆形），
-             悬停只铺一层淡淡的白，贴着窗口右边缘排成一列 -->
-        <Style x:Key="BannerIconButton" TargetType="{x:Type Button}">
-            <Setter Property="Width" Value="40"/>
-            <Setter Property="Height" Value="32"/>
-            <Setter Property="Foreground" Value="White"/>
-            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="{x:Type Button}">
-                        <Border x:Name="Background" Background="Transparent">
-                            <ContentPresenter HorizontalAlignment="Center"
-                                              VerticalAlignment="Center"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Background" Property="Background" Value="#22FFFFFF"/>
-                            </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Background" Property="Background" Value="#44FFFFFF"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
+        <!-- 应用栏右侧的窗口按钮（BannerIconButton）样式在 App.xaml 里，主窗口和弹框共用 -->
 
         <!-- 历史下拉里的一行：整行可点，悬停铺一层淡灰 -->
         <Style x:Key="HistoryItemButton" TargetType="{x:Type Button}">
@@ -139,7 +114,8 @@
         <KeyBinding Key="D1" Modifiers="Control" Command="{Binding PlayBritishCommand}"/>
         <KeyBinding Key="D2" Modifiers="Control" Command="{Binding PlayAmericanCommand}"/>
         <!-- 自己接管 Ctrl+Tab 切标签页：这两个 TabControl 都是自定义模板（标签头在应用栏里，内容区没有 TabPanel），
-             WPF 自带的那套切页逻辑在这种模板上会抛 ArgumentNullException，直接把程序带崩 -->
+             WPF 自带的那套切页逻辑在这种模板上会抛 ArgumentNullException，直接把程序带崩；
+             命令在 ViewModel 里按 word → sentence → ask 依次轮换 -->
         <KeyBinding Key="Tab" Modifiers="Control" Command="{Binding SwitchTabCommand}"/>
     </Window.InputBindings>
 
@@ -177,7 +153,7 @@
                     </Button>
                     <Button Style="{StaticResource BannerIconButton}"
                             ToolTip="设置"
-                            Command="{Binding ToggleSettingsCommand}">
+                            Command="{Binding OpenSettingsCommand}">
                         <materialDesign:PackIcon Kind="Cog" Width="18" Height="18"/>
                     </Button>
                     <Button Style="{StaticResource BannerIconButton}"
@@ -201,6 +177,7 @@
                             SelectedIndex="{Binding SelectedIndex, ElementName=FeatureTabs, Mode=TwoWay}">
                     <TabItem Header="word" Style="{StaticResource FeatureTabHeaderItem}"/>
                     <TabItem Header="sentence" Style="{StaticResource FeatureTabHeaderItem}"/>
+                    <TabItem Header="ask" Style="{StaticResource FeatureTabHeaderItem}"/>
                 </TabControl>
             </DockPanel>
         </materialDesign:ColorZone>
@@ -238,90 +215,12 @@
             </Grid>
         </Border>
 
+        <!-- 三个平级功能各占一个标签页：查词、审句、按模板提问。
+             标签头在顶部应用栏里（FeatureTabsHeader），这里只负责内容；
+             选中页同步到 ViewModel，底部状态栏按当前页显示各自的状态。
+             软件设置（API Key、开机自启动）在右上角齿轮打开的模态对话框里，三个功能共用。 -->
         <Grid Margin="14,12,14,0">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto"/>
-                <RowDefinition Height="*"/>
-            </Grid.RowDefinitions>
-
-            <!-- API Key 设置面板：Key 只存 %APPDATA%，不写进仓库里的 config.json。
-                 放在标签页外面，两个功能共用同一套配置。 -->
-            <materialDesign:Card Grid.Row="0"
-                                 Margin="0,0,0,10"
-                                 Padding="14"
-                                 Style="{StaticResource MaterialDesignOutlinedCard}"
-                                 Visibility="{Binding IsSettingsOpen, Converter={StaticResource BoolToVis}}">
-                <StackPanel>
-                    <TextBlock Style="{StaticResource MaterialDesignBody2TextBlock}"
-                               TextWrapping="Wrap"
-                               Opacity="0.75"
-                               Text="API Key 只保存在本机（%APPDATA%\looklight\settings.json），不会写入仓库里的 config.json。"/>
-                    <Grid Margin="0,12,0,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-                        <PasswordBox Grid.Column="0"
-                                     Style="{StaticResource MaterialDesignOutlinedPasswordBox}"
-                                     materialDesign:HintAssist.Hint="API Key"
-                                     shell:FocusBehavior.AutoFocus="True"
-                                     shell:PasswordBoxBehavior.BoundPassword="{Binding ApiKeyInput, Mode=TwoWay, ValidatesOnNotifyDataErrors=True}">
-                            <PasswordBox.InputBindings>
-                                <KeyBinding Key="Enter" Command="{Binding SaveApiKeyCommand}"/>
-                            </PasswordBox.InputBindings>
-                        </PasswordBox>
-                        <Button Grid.Column="1"
-                                Margin="10,0,0,0"
-                                Height="40"
-                                VerticalAlignment="Bottom"
-                                Style="{StaticResource MaterialDesignRaisedButton}"
-                                Content="保存"
-                                Command="{Binding SaveApiKeyCommand}"/>
-                        <Button Grid.Column="2"
-                                Margin="8,0,0,0"
-                                Height="40"
-                                VerticalAlignment="Bottom"
-                                Style="{StaticResource MaterialDesignOutlinedButton}"
-                                Content="取消"
-                                Command="{Binding ToggleSettingsCommand}"/>
-                        <Button Grid.Column="3"
-                                Margin="4,0,0,0"
-                                Height="40"
-                                VerticalAlignment="Bottom"
-                                Style="{StaticResource MaterialDesignFlatButton}"
-                                Content="获取 Key"
-                                ToolTip="在浏览器中打开 DeepSeek 平台的 API Keys 页面"
-                                Command="{Binding OpenApiKeyPageCommand}"/>
-                    </Grid>
-
-                    <Separator Margin="0,14,0,2" Background="{DynamicResource MaterialDesignDivider}"/>
-
-                    <!-- 开机自启动：写当前用户的启动项，不需要管理员权限 -->
-                    <DockPanel Margin="0,8,0,0">
-                        <ToggleButton DockPanel.Dock="Left"
-                                      VerticalAlignment="Center"
-                                      Style="{StaticResource MaterialDesignSwitchToggleButton}"
-                                      ToolTip="登录 Windows 后自动启动 looklight"
-                                      IsChecked="{Binding IsAutoStartEnabled, Mode=TwoWay}"/>
-                        <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
-                            <TextBlock Text="开机自启动"
-                                       Style="{StaticResource MaterialDesignBody2TextBlock}"/>
-                            <TextBlock Text="启动项写在当前用户下（注册表 Run），无需管理员权限；开关状态同时记在 settings.json"
-                                       Style="{StaticResource MaterialDesignCaptionTextBlock}"
-                                       Opacity="0.6"
-                                       TextWrapping="Wrap"/>
-                        </StackPanel>
-                    </DockPanel>
-                </StackPanel>
-            </materialDesign:Card>
-
-            <!-- 两个平级功能各占一个标签页：左边查词，右边审句。
-                 标签头在顶部应用栏里（FeatureTabsHeader），这里只负责内容；
-                 选中页同步到 ViewModel，底部状态栏按当前页显示各自的状态。 -->
             <TabControl x:Name="FeatureTabs"
-                        Grid.Row="1"
                         Style="{StaticResource FeatureTabContent}"
                         SelectedIndex="{Binding ActiveTabIndex, Mode=TwoWay}">
                 <TabItem>
@@ -580,6 +479,145 @@
                                                Style="{StaticResource MaterialDesignCaptionTextBlock}"/>
                                     <!-- 单词会被自动接管，这里先说清楚，免得用户以为按了没反应 -->
                                     <TextBlock Text="只输入一个单词时，会自动切到 word 页查词"
+                                               HorizontalAlignment="Center"
+                                               Margin="0,4,0,0"
+                                               Opacity="0.45"
+                                               Style="{StaticResource MaterialDesignCaptionTextBlock}"/>
+                                </StackPanel>
+                            </Grid>
+                        </materialDesign:Card>
+                    </Grid>
+                </TabItem>
+
+                <!-- 按模板提问页：模板保存在数据库里，上方只负责选择当前使用的模板，
+                     模板的新建/编辑/删除在「配置模板」打开的模态弹框里，{input} 替换成输入内容后调用 DeepSeek -->
+                <TabItem>
+                    <Grid Margin="0,12,0,0">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+
+                        <!-- 模板选择栏：下拉框列名字和使用次数，右侧按钮打开模板配置弹框 -->
+                        <Grid Grid.Row="0" Margin="0,0,0,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0"
+                                       Text="提问模板"
+                                       VerticalAlignment="Center"
+                                       Style="{StaticResource MaterialDesignBody2TextBlock}"/>
+                            <ComboBox Grid.Column="1"
+                                      Margin="10,0,0,0"
+                                      MinWidth="240"
+                                      HorizontalAlignment="Left"
+                                      Style="{StaticResource MaterialDesignOutlinedComboBox}"
+                                      IsEnabled="{Binding Ask.IsNotBusy}"
+                                      ItemsSource="{Binding Ask.Patterns}"
+                                      SelectedItem="{Binding Ask.SelectedPattern, Mode=TwoWay}">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="{Binding Name}" VerticalAlignment="Center"/>
+                                            <TextBlock Text="{Binding UsageCount, StringFormat='已用 {0} 次'}"
+                                                       Margin="6,0,0,0"
+                                                       Opacity="0.55"
+                                                       Style="{StaticResource MaterialDesignCaptionTextBlock}"
+                                                       VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                            <Button Grid.Column="2"
+                                    Margin="8,0,0,0"
+                                    Height="40"
+                                    VerticalAlignment="Center"
+                                    Style="{StaticResource MaterialDesignOutlinedButton}"
+                                    Content="配置模板"
+                                    ToolTip="在弹框里新建、编辑或删除提问模板"
+                                    IsEnabled="{Binding Ask.IsNotBusy}"
+                                    Click="OnConfigurePatternsClick"/>
+                        </Grid>
+
+                        <!-- 输入区 -->
+                        <Grid Grid.Row="1">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="AskInputBox"
+                                     Grid.Column="0"
+                                     Margin="0,0,0,16"
+                                     Style="{StaticResource MaterialDesignOutlinedTextBox}"
+                                     materialDesign:HintAssist.Hint="输入内容，按当前选中的提问模板提问"
+                                     materialDesign:TextFieldAssist.HasClearButton="True"
+                                     FontSize="15"
+                                     IsEnabled="{Binding Ask.IsNotBusy}"
+                                     shell:FocusBehavior.IsBusy="{Binding Ask.IsBusy}"
+                                     shell:FocusBehavior.RefocusOnValidationError="True"
+                                     Text="{Binding Ask.InputText, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}">
+                                <TextBox.InputBindings>
+                                    <KeyBinding Key="Enter" Command="{Binding Ask.QueryCommand}"/>
+                                </TextBox.InputBindings>
+                            </TextBox>
+                            <Button Grid.Column="1"
+                                    Margin="10,0,0,0"
+                                    MinWidth="100"
+                                    Height="44"
+                                    VerticalAlignment="Center"
+                                    Style="{StaticResource MaterialDesignRaisedButton}"
+                                    Content="{Binding Ask.QueryButtonText}"
+                                    Command="{Binding Ask.QueryCommand}"/>
+                        </Grid>
+
+                        <!-- 回答进度 -->
+                        <ProgressBar Grid.Row="2"
+                                     Height="3"
+                                     Margin="0,2,0,0"
+                                     Style="{StaticResource MaterialDesignLinearProgressBar}"
+                                     IsIndeterminate="True"
+                                     Visibility="{Binding Ask.IsBusy, Converter={StaticResource BoolToVis}}"/>
+
+                        <!-- 结果区：和其他页同一套 Markdown 渲染 -->
+                        <materialDesign:Card Grid.Row="3"
+                                             Margin="0,10,0,0"
+                                             Style="{StaticResource MaterialDesignElevatedCard}"
+                                             materialDesign:ElevationAssist.Elevation="Dp2">
+                            <Grid>
+                                <md:MarkdownViewer Markdown="{Binding Ask.ResultMarkdown}"
+                                                   shell:MarkdownBehavior.ContentIndent="20">
+                                    <md:MarkdownViewer.LayoutTransform>
+                                        <ScaleTransform ScaleX="1.1" ScaleY="1.1"/>
+                                    </md:MarkdownViewer.LayoutTransform>
+                                </md:MarkdownViewer>
+
+                                <StackPanel HorizontalAlignment="Center"
+                                            VerticalAlignment="Center"
+                                            IsHitTestVisible="False">
+                                    <StackPanel.Style>
+                                        <Style TargetType="StackPanel">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Ask.HasResult}" Value="False">
+                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </StackPanel.Style>
+                                    <materialDesign:PackIcon Kind="HelpCircleOutline"
+                                                             Width="44" Height="44"
+                                                             HorizontalAlignment="Center"
+                                                             Opacity="0.25"/>
+                                    <TextBlock Text="输入内容后按回车，按当前选中的模板提问"
+                                               HorizontalAlignment="Center"
+                                               Margin="0,10,0,0"
+                                               Opacity="0.45"
+                                               Style="{StaticResource MaterialDesignCaptionTextBlock}"/>
+                                    <TextBlock Text="模板可在上方选择，「配置模板」里新建或编辑；{input} 会替换成输入内容"
                                                HorizontalAlignment="Center"
                                                Margin="0,4,0,0"
                                                Opacity="0.45"

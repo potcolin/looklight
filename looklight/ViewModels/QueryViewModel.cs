@@ -7,7 +7,7 @@ using Prism.Mvvm;
 namespace looklight.ViewModels;
 
 /// <summary>
-/// 一次「输入 → 查历史 → 调模型 → 存历史」的完整流程，两个标签页共用。
+/// 一次「输入 → 查历史 → 调模型 → 存历史」的完整流程，三个标签页共用。
 /// 子类只用交代自己的文案、输入上限、历史归属和真正发请求的那一步。
 /// </summary>
 public abstract class QueryViewModel : BindableBase, INotifyDataErrorInfo
@@ -112,6 +112,12 @@ public abstract class QueryViewModel : BindableBase, INotifyDataErrorInfo
     /// <summary>输入为空时的提示。</summary>
     protected virtual string EmptyInputMessage => "请输入要查询的内容";
 
+    /// <summary>
+    /// 配置层面的前置条件（比如 ask 页的 AskPattern 没配置好）。不为 null 时本次查询不执行，
+    /// 文案直接显示到状态栏。
+    /// </summary>
+    protected virtual string? ConfigError => null;
+
     /// <summary>真正取答案的那一步，返回值就是结果区要显示的 Markdown。</summary>
     protected abstract Task<string> FetchAsync(string input, CancellationToken ct);
 
@@ -120,6 +126,12 @@ public abstract class QueryViewModel : BindableBase, INotifyDataErrorInfo
     /// （句子页发现输入其实是一个单词，转去查词页），本页既不查询也不改状态。
     /// </summary>
     protected virtual bool TryRedirect(string input) => false;
+
+    /// <summary>查询正式执行前调用（校验已通过、查历史之前），ask 页用来累计模板使用次数。</summary>
+    protected virtual Task OnQueryStartedAsync(string input) => Task.CompletedTask;
+
+    /// <summary>同一标签页内再区分历史归属的标识（ask 页按所选模板区分），null 表示不区分。</summary>
+    protected virtual string? HistoryDiscriminator => null;
 
     /// <summary>状态文案变化后的扩展点（宿主可以借此同步窗口底部的状态栏）。</summary>
     protected virtual void OnStatusChanged()
@@ -170,6 +182,12 @@ public abstract class QueryViewModel : BindableBase, INotifyDataErrorInfo
             return;
         }
 
+        if (ConfigError is { } configError)
+        {
+            StatusText = configError;
+            return;
+        }
+
         SetValidationError(nameof(InputText), null);
 
         // 输入其实不是本页能处理的东西时（句子页收到单词），交给别处，本页不进入忙碌状态
@@ -181,9 +199,12 @@ public abstract class QueryViewModel : BindableBase, INotifyDataErrorInfo
 
         try
         {
+            await OnQueryStartedAsync(input);
+
             // 先看本地历史：命中就直接用，不上网也不消耗 token
             var model = _configService.Config.Model;
-            if (await _history.FindAsync(input, model, Scope) is { } cached)
+            var discriminator = HistoryDiscriminator;
+            if (await _history.FindAsync(input, model, Scope, discriminator) is { } cached)
             {
                 ResultMarkdown = cached.Result;
                 StatusText = DescribeHistory(cached);
@@ -193,7 +214,7 @@ public abstract class QueryViewModel : BindableBase, INotifyDataErrorInfo
             ResultMarkdown = await FetchAsync(input, CancellationToken.None);
             StatusText = "完成";
 
-            await _history.SaveAsync(input, model, Scope, ResultMarkdown);
+            await _history.SaveAsync(input, model, Scope, ResultMarkdown, discriminator);
         }
         catch (Exception ex)
         {
