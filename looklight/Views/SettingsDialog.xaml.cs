@@ -5,7 +5,7 @@ using looklight.ViewModels;
 namespace looklight.Views;
 
 /// <summary>
-/// 软件设置模态弹框：API Key 和开机自启动，三个标签页共用。
+/// 软件设置模态弹框：API Key 和开机自启动，两个标签页共用。
 /// 保存 API Key 成功后由 <see cref="MainViewModel.ApiKeySaved"/> 触发自动关闭。
 /// </summary>
 public partial class SettingsDialog : Window

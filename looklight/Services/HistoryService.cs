@@ -16,7 +16,7 @@ namespace looklight.Services;
 public sealed class HistoryService : IHistoryService
 {
     // 同一输入在同一模型、同一标签页下的结果唯一；换模型等于换一套答案，
-    // 而查词和审句对同一句话给的答案完全不同，所以模型和标签页都算在唯一键里
+    // 而查词和按模板提问对同一句话给的答案完全不同，所以模型和标签页都算在唯一键里
     private const string CreateTableSql =
         """
         CREATE TABLE IF NOT EXISTS QueryHistory (
@@ -224,7 +224,6 @@ public sealed class HistoryService : IHistoryService
     {
         var key = scope switch
         {
-            QueryScope.Sentence => "sentence",
             QueryScope.Ask => "ask",
             _ => "word"
         };

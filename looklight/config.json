@@ -2,5 +2,5 @@
   "Endpoint": "https://api.deepseek.com/chat/completions",
   "Model": "deepseek-flash",
   "PronunciationSource": "youdao",
-  "AskPattern": "请回答下面的问题，使用 Markdown 格式：\n{input}"
+  "AskPattern": "{input}   我这句话表达的是否恰当，请分析"
 }

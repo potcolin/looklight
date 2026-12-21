@@ -7,7 +7,7 @@ using Prism.Mvvm;
 namespace looklight.ViewModels;
 
 /// <summary>
-/// 一次「输入 → 查历史 → 调模型 → 存历史」的完整流程，三个标签页共用。
+/// 一次「输入 → 查历史 → 调模型 → 存历史」的完整流程，各标签页共用。
 /// 子类只用交代自己的文案、输入上限、历史归属和真正发请求的那一步。
 /// </summary>
 public abstract class QueryViewModel : BindableBase, INotifyDataErrorInfo
@@ -121,12 +121,6 @@ public abstract class QueryViewModel : BindableBase, INotifyDataErrorInfo
     /// <summary>真正取答案的那一步，返回值就是结果区要显示的 Markdown。</summary>
     protected abstract Task<string> FetchAsync(string input, CancellationToken ct);
 
-    /// <summary>
-    /// 查询前的拦截点：拿到校验通过的输入，返回 true 表示这次查询已经被别处接管
-    /// （句子页发现输入其实是一个单词，转去查词页），本页既不查询也不改状态。
-    /// </summary>
-    protected virtual bool TryRedirect(string input) => false;
-
     /// <summary>查询正式执行前调用（校验已通过、查历史之前），ask 页用来累计模板使用次数。</summary>
     protected virtual Task OnQueryStartedAsync(string input) => Task.CompletedTask;
 
@@ -189,9 +183,6 @@ public abstract class QueryViewModel : BindableBase, INotifyDataErrorInfo
         }
 
         SetValidationError(nameof(InputText), null);
-
-        // 输入其实不是本页能处理的东西时（句子页收到单词），交给别处，本页不进入忙碌状态
-        if (TryRedirect(input)) return;
 
         IsBusy = true;
         StatusText = BusyStatusText;

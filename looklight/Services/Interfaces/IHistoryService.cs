@@ -6,9 +6,6 @@ public enum QueryScope
     /// <summary>查单词 / 短语。</summary>
     Word,
 
-    /// <summary>审阅句子。</summary>
-    Sentence,
-
     /// <summary>按 AskPattern 提问。</summary>
     Ask
 }

@@ -18,15 +18,13 @@ public class MainViewModel : QueryViewModel
     /// <summary>查词用不到这么长的输入，挡住误粘贴整篇文章。</summary>
     private const int InputLengthLimit = 500;
 
-    /// <summary>句子也能朗读，但太长的内容不适合整段念出来。</summary>
+    /// <summary>太长的内容不适合整段念出来。</summary>
     private const int MaxSpeakLength = 200;
 
-    /// <summary>标签页索引：0 是查词，1 是句子，2 是按模板提问。底部状态栏跟着当前页切换。</summary>
+    /// <summary>标签页索引：0 是查词，1 是按模板提问。底部状态栏跟着当前页切换。</summary>
     private const int WordTabIndex = 0;
 
-    private const int SentenceTabIndex = 1;
-
-    private const int AskTabIndex = 2;
+    private const int AskTabIndex = 1;
 
     /// <summary>历史下拉最多列出的条数。</summary>
     private const int HistorySearchLimit = 10;
@@ -102,9 +100,6 @@ public class MainViewModel : QueryViewModel
         private set => SetProperty(ref _isPreparingAudio, value);
     }
 
-    /// <summary>句子标签页自己的 ViewModel，界面按 Sentence.xxx 绑定。</summary>
-    public SentenceViewModel Sentence { get; }
-
     /// <summary>按模板提问标签页自己的 ViewModel，界面按 Ask.xxx 绑定。</summary>
     public AskViewModel Ask { get; }
 
@@ -135,7 +130,6 @@ public class MainViewModel : QueryViewModel
     /// <summary>底部状态栏显示当前标签页自己的状态，切页时跟着换。</summary>
     public string CurrentStatusText => ActiveTabIndex switch
     {
-        SentenceTabIndex => Sentence.StatusText,
         AskTabIndex => Ask.StatusText,
         _ => StatusText
     };
@@ -166,7 +160,7 @@ public class MainViewModel : QueryViewModel
     protected override int MaxInputLength => InputLengthLimit;
 
     public MainViewModel(IConfigService configService, IDeepSeekClient client, IStartupService startupService,
-        IPronunciationService pronunciation, IHistoryService history, SentenceViewModel sentence, AskViewModel ask)
+        IPronunciationService pronunciation, IHistoryService history, AskViewModel ask)
         : base(configService, history)
     {
         _configService = configService;
@@ -174,7 +168,6 @@ public class MainViewModel : QueryViewModel
         _startupService = startupService;
         _pronunciation = pronunciation;
         _history = history;
-        Sentence = sentence;
         Ask = ask;
 
         // 以注册表为准：用户可能在外部删掉了启动项
@@ -198,23 +191,17 @@ public class MainViewModel : QueryViewModel
         OpenApiKeyPageCommand = new DelegateCommand(OpenApiKeyPage);
         SelectHistoryCommand = new DelegateCommand<HistoryItem>(SelectHistory);
 
-        // Ctrl+Tab 依次轮换三个标签页（WPF 自带的切页在自定义模板上会抛异常）
+        // Ctrl+Tab 依次轮换两个标签页（WPF 自带的切页在自定义模板上会抛异常）
         SwitchTabCommand = new DelegateCommand(() => ActiveTabIndex = ActiveTabIndex switch
         {
-            WordTabIndex => SentenceTabIndex,
-            SentenceTabIndex => AskTabIndex,
+            WordTabIndex => AskTabIndex,
             _ => WordTabIndex
         });
 
-        // 三个标签页共用一张设置面板：哪一页发现没 Key 都把它展开
+        // 各标签页共用一张设置面板：哪一页发现没 Key 都把它展开
         SetupRequired += OnSetupRequired;
-        Sentence.SetupRequired += OnSetupRequired;
-        Sentence.PropertyChanged += OnChildPropertyChanged;
         Ask.SetupRequired += OnSetupRequired;
         Ask.PropertyChanged += OnChildPropertyChanged;
-
-        // 句子页收到一个单词时不分析句子，搬到查词页去查词
-        Sentence.WordInputHandler = TreatAsWord;
 
         // 查词页输入实时联动历史列表；开始查询（忙碌）时收起列表
         PropertyChanged += OnMainPropertyChanged;
@@ -240,24 +227,6 @@ public class MainViewModel : QueryViewModel
     private void OnSetupRequired(object? sender, EventArgs e) => RequestSettings();
 
     private void RequestSettings() => SettingsRequested?.Invoke(this, EventArgs.Empty);
-
-    /// <summary>
-    /// 句子页输入的是单个单词时接管：把词搬到查词页、切过去并立刻查词，
-    /// 句子页据此跳过自己那次句子分析。返回 true 表示已经接管。
-    /// </summary>
-    private bool TreatAsWord(string word)
-    {
-        // 词已经搬去查词页，句子页留个空框，免得两页同时显示同一个词
-        Sentence.InputText = "";
-        InputText = word;
-        ActiveTabIndex = WordTabIndex;
-
-        // 查词页正在查时不再插队：词已经填好，那一轮结束后按回车即可再查
-        if (QueryCommand.CanExecute())
-            QueryCommand.Execute();
-
-        return true;
-    }
 
     private void OnChildPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {

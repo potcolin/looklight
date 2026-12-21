@@ -96,7 +96,6 @@ public static class ShellBehavior
         if (window.DataContext is MainViewModel viewModel)
         {
             viewModel.InputText = "";
-            viewModel.Sentence.InputText = "";
             viewModel.Ask.InputText = "";
         }
 
@@ -114,8 +113,7 @@ public static class ShellBehavior
         var inputName = window.FindName("FeatureTabs") is System.Windows.Controls.TabControl tabs
             ? tabs.SelectedIndex switch
             {
-                1 => "SentenceInputBox",
-                2 => "AskInputBox",
+                1 => "AskInputBox",
                 _ => "InputBox"
             }
             : "InputBox";

@@ -14,7 +14,7 @@ public sealed class AskPatternService : IAskPatternService
 {
     private const string DefaultPatternName = "默认模板";
 
-    private const string FallbackPattern = "请回答下面的问题，使用 Markdown 格式：\n{input}";
+    private const string FallbackPattern = "{input}   我这句话表达的是否恰当，请分析";
 
     private const string TableColumnsSql = "SELECT name FROM pragma_table_info('AskPatterns');";
 
