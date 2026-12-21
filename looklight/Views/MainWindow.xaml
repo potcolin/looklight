@@ -411,21 +411,27 @@
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
+                            <!-- ask 页支持多行输入：Enter 换行，Ctrl+Enter 或右侧按钮提交 -->
                             <TextBox x:Name="AskInputBox"
                                      Grid.Column="0"
-                                     Height="48"
+                                     MinHeight="48"
+                                     MaxHeight="150"
                                      Padding="10,6"
                                      VerticalAlignment="Center"
+                                     VerticalContentAlignment="Top"
                                      Style="{StaticResource MaterialDesignOutlinedTextBox}"
                                      materialDesign:HintAssist.Hint="输入内容，按当前选中的提问模板提问"
                                      materialDesign:TextFieldAssist.HasClearButton="True"
                                      FontSize="15"
+                                     AcceptsReturn="True"
+                                     TextWrapping="Wrap"
+                                     VerticalScrollBarVisibility="Auto"
                                      IsEnabled="{Binding Ask.IsNotBusy}"
                                      shell:FocusBehavior.IsBusy="{Binding Ask.IsBusy}"
                                      shell:FocusBehavior.RefocusOnValidationError="True"
                                      Text="{Binding Ask.InputText, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}">
                                 <TextBox.InputBindings>
-                                    <KeyBinding Key="Enter" Command="{Binding Ask.QueryCommand}"/>
+                                    <KeyBinding Key="Enter" Modifiers="Control" Command="{Binding Ask.QueryCommand}"/>
                                 </TextBox.InputBindings>
                             </TextBox>
                             <Button Grid.Column="1"
@@ -433,6 +439,7 @@
                                     MinWidth="100"
                                     Height="44"
                                     VerticalAlignment="Center"
+                                    ToolTip="Ctrl+Enter"
                                     Style="{StaticResource MaterialDesignRaisedButton}"
                                     Content="{Binding Ask.QueryButtonText}"
                                     Command="{Binding Ask.QueryCommand}"/>
@@ -476,7 +483,7 @@
                                                              Width="44" Height="44"
                                                              HorizontalAlignment="Center"
                                                              Opacity="0.25"/>
-                                    <TextBlock Text="输入内容后按回车，按当前选中的模板提问"
+                                    <TextBlock Text="输入内容后按 Ctrl+Enter，按当前选中的模板提问"
                                                HorizontalAlignment="Center"
                                                Margin="0,10,0,0"
                                                Opacity="0.45"
