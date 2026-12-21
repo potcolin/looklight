@@ -203,6 +203,9 @@ public class MainViewModel : QueryViewModel
         Ask.SetupRequired += OnSetupRequired;
         Ask.PropertyChanged += OnChildPropertyChanged;
 
+        // ask 页收到单个单词时切到查词页查询
+        Ask.WordInputHandler = TreatAsWord;
+
         // 查词页输入实时联动历史列表；开始查询（忙碌）时收起列表
         PropertyChanged += OnMainPropertyChanged;
 
@@ -219,6 +222,34 @@ public class MainViewModel : QueryViewModel
 
     protected override Task<string> FetchAsync(string input, CancellationToken ct)
         => _client.QueryAsync(input, ChineseOnlyRegex.IsMatch(input), ct);
+
+    /// <summary>输入不是单个英文单词（句子、短语、中文等）时，切到 ask 页按当前模板提问。</summary>
+    protected override bool TryRedirect(string input)
+    {
+        if (IsSingleWord(input)) return false;
+
+        InputText = "";
+        Ask.InputText = input;
+        ActiveTabIndex = AskTabIndex;
+
+        if (Ask.QueryCommand.CanExecute())
+            Ask.QueryCommand.Execute();
+
+        return true;
+    }
+
+    /// <summary>ask 页输入的是单个单词时接管：把词搬到查词页、切过去并立刻查词。</summary>
+    private bool TreatAsWord(string word)
+    {
+        Ask.InputText = "";
+        InputText = word;
+        ActiveTabIndex = WordTabIndex;
+
+        if (QueryCommand.CanExecute())
+            QueryCommand.Execute();
+
+        return true;
+    }
 
     /// <summary>状态栏文案变化后，若正在看查词页，底部状态栏要跟着刷新。</summary>
     protected override void OnStatusChanged()

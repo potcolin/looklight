@@ -121,6 +121,28 @@ public abstract class QueryViewModel : BindableBase, INotifyDataErrorInfo
     /// <summary>真正取答案的那一步，返回值就是结果区要显示的 Markdown。</summary>
     protected abstract Task<string> FetchAsync(string input, CancellationToken ct);
 
+    /// <summary>查询前的拦截点：返回 true 表示这次输入已经转交给另一个标签页执行，本页不再查询。</summary>
+    protected virtual bool TryRedirect(string input) => false;
+
+    /// <summary>
+    /// 判断输入是不是单个英文单词：不含空白、只由字母组成，允许词内的连字符和撇号（don't、well-known）。
+    /// 含中文、数字、标点或空白的输入都按句子处理。
+    /// </summary>
+    protected static bool IsSingleWord(string input)
+    {
+        if (input.Length == 0 || !IsWordLetter(input[0]) || !IsWordLetter(input[^1])) return false;
+
+        for (var i = 1; i < input.Length - 1; i++)
+        {
+            if (IsWordLetter(input[i]) || input[i] is '\'' or '’' or '-') continue;
+            return false;
+        }
+
+        return true;
+    }
+
+    private static bool IsWordLetter(char c) => char.IsLetter(c) && c is not (>= '\u3400' and <= '\u9fff');
+
     /// <summary>查询正式执行前调用（校验已通过、查历史之前），ask 页用来累计模板使用次数。</summary>
     protected virtual Task OnQueryStartedAsync(string input) => Task.CompletedTask;
 
@@ -176,13 +198,16 @@ public abstract class QueryViewModel : BindableBase, INotifyDataErrorInfo
             return;
         }
 
+        SetValidationError(nameof(InputText), null);
+
+        // 输入不属于本页（ask 页收到单词、word 页收到句子）时转交给另一个标签页
+        if (TryRedirect(input)) return;
+
         if (ConfigError is { } configError)
         {
             StatusText = configError;
             return;
         }
-
-        SetValidationError(nameof(InputText), null);
 
         IsBusy = true;
         StatusText = BusyStatusText;

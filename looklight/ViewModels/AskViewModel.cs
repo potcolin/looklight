@@ -39,6 +39,9 @@ public sealed class AskViewModel : QueryViewModel
         DeletePatternCommand = new DelegateCommand(async () => await DeletePatternAsync());
     }
 
+    /// <summary>输入被认成单词时交给宿主的入口：参数是要查的词，返回 true 表示宿主已经接手。</summary>
+    public Func<string, bool>? WordInputHandler { get; set; }
+
     /// <summary>数据库里的全部提问模板，配置弹框的列表绑定它。</summary>
     public ObservableCollection<AskPatternItem> Patterns { get; } = new();
 
@@ -163,6 +166,10 @@ public sealed class AskViewModel : QueryViewModel
         SetValidationError(nameof(EditorName), null);
         SetValidationError(nameof(EditorPattern), null);
     }
+
+    /// <summary>只输入一个英文单词时不做模板提问，交给宿主切到 word 页查词。</summary>
+    protected override bool TryRedirect(string input)
+        => IsSingleWord(input) && WordInputHandler?.Invoke(input) == true;
 
     protected override Task<string> FetchAsync(string input, CancellationToken ct)
     {
