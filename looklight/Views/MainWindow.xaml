@@ -231,8 +231,8 @@
                             <RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
 
-                        <!-- 输入区 -->
-                        <Grid Grid.Row="0">
+                        <!-- 输入区：输入框和按钮在行内垂直居中对齐 -->
+                        <Grid Grid.Row="0" Margin="0,0,0,16">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="Auto"/>
@@ -240,7 +240,9 @@
                             </Grid.ColumnDefinitions>
                             <TextBox x:Name="InputBox"
                                      Grid.Column="0"
-                                     Margin="0,0,0,16"
+                                     Height="48"
+                                     Padding="10,6"
+                                     VerticalAlignment="Center"
                                      Style="{StaticResource MaterialDesignOutlinedTextBox}"
                                      materialDesign:HintAssist.Hint="输入单词、短语或句子"
                                      materialDesign:TextFieldAssist.HasClearButton="True"
@@ -393,69 +395,27 @@
                     </Grid>
                 </TabItem>
 
-                <!-- 按模板提问页：模板保存在数据库里，上方只负责选择当前使用的模板，
-                     模板的新建/编辑/删除在「配置模板」打开的模态弹框里，{input} 替换成输入内容后调用 DeepSeek -->
+                <!-- 按模板提问页：模板保存在数据库里，在右上角齿轮打开的设置弹框里配置，
+                     {input} 替换成输入内容后调用 DeepSeek -->
                 <TabItem>
                     <Grid Margin="0,12,0,0">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
 
-                        <!-- 模板选择栏：下拉框列名字和使用次数，右侧按钮打开模板配置弹框 -->
-                        <Grid Grid.Row="0" Margin="0,0,0,12">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto"/>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0"
-                                       Text="提问模板"
-                                       VerticalAlignment="Center"
-                                       Style="{StaticResource MaterialDesignBody2TextBlock}"/>
-                            <ComboBox Grid.Column="1"
-                                      Margin="10,0,0,0"
-                                      MinWidth="240"
-                                      HorizontalAlignment="Left"
-                                      Style="{StaticResource MaterialDesignOutlinedComboBox}"
-                                      IsEnabled="{Binding Ask.IsNotBusy}"
-                                      ItemsSource="{Binding Ask.Patterns}"
-                                      SelectedItem="{Binding Ask.SelectedPattern, Mode=TwoWay}">
-                                <ComboBox.ItemTemplate>
-                                    <DataTemplate>
-                                        <StackPanel Orientation="Horizontal">
-                                            <TextBlock Text="{Binding Name}" VerticalAlignment="Center"/>
-                                            <TextBlock Text="{Binding UsageCount, StringFormat='已用 {0} 次'}"
-                                                       Margin="6,0,0,0"
-                                                       Opacity="0.55"
-                                                       Style="{StaticResource MaterialDesignCaptionTextBlock}"
-                                                       VerticalAlignment="Center"/>
-                                        </StackPanel>
-                                    </DataTemplate>
-                                </ComboBox.ItemTemplate>
-                            </ComboBox>
-                            <Button Grid.Column="2"
-                                    Margin="8,0,0,0"
-                                    Height="40"
-                                    VerticalAlignment="Center"
-                                    Style="{StaticResource MaterialDesignOutlinedButton}"
-                                    Content="配置模板"
-                                    ToolTip="在弹框里新建、编辑或删除提问模板"
-                                    IsEnabled="{Binding Ask.IsNotBusy}"
-                                    Click="OnConfigurePatternsClick"/>
-                        </Grid>
-
-                        <!-- 输入区 -->
-                        <Grid Grid.Row="1">
+                        <!-- 输入区：输入框和按钮在行内垂直居中对齐 -->
+                        <Grid Grid.Row="0" Margin="0,0,0,16">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
                             <TextBox x:Name="AskInputBox"
                                      Grid.Column="0"
-                                     Margin="0,0,0,16"
+                                     Height="48"
+                                     Padding="10,6"
+                                     VerticalAlignment="Center"
                                      Style="{StaticResource MaterialDesignOutlinedTextBox}"
                                      materialDesign:HintAssist.Hint="输入内容，按当前选中的提问模板提问"
                                      materialDesign:TextFieldAssist.HasClearButton="True"
@@ -479,7 +439,7 @@
                         </Grid>
 
                         <!-- 回答进度 -->
-                        <ProgressBar Grid.Row="2"
+                        <ProgressBar Grid.Row="1"
                                      Height="3"
                                      Margin="0,2,0,0"
                                      Style="{StaticResource MaterialDesignLinearProgressBar}"
@@ -487,7 +447,7 @@
                                      Visibility="{Binding Ask.IsBusy, Converter={StaticResource BoolToVis}}"/>
 
                         <!-- 结果区：和其他页同一套 Markdown 渲染 -->
-                        <materialDesign:Card Grid.Row="3"
+                        <materialDesign:Card Grid.Row="2"
                                              Margin="0,10,0,0"
                                              Style="{StaticResource MaterialDesignElevatedCard}"
                                              materialDesign:ElevationAssist.Elevation="Dp2">
@@ -521,7 +481,7 @@
                                                Margin="0,10,0,0"
                                                Opacity="0.45"
                                                Style="{StaticResource MaterialDesignCaptionTextBlock}"/>
-                                    <TextBlock Text="模板可在上方选择，「配置模板」里新建或编辑；{input} 会替换成输入内容"
+                                    <TextBlock Text="在右上角设置里配置提问模板；{input} 会替换成输入内容"
                                                HorizontalAlignment="Center"
                                                Margin="0,4,0,0"
                                                Opacity="0.45"

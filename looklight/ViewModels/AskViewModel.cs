@@ -39,7 +39,7 @@ public sealed class AskViewModel : QueryViewModel
         DeletePatternCommand = new DelegateCommand(async () => await DeletePatternAsync());
     }
 
-    /// <summary>数据库里的全部提问模板，界面下拉框和配置弹框的列表都绑定它。</summary>
+    /// <summary>数据库里的全部提问模板，配置弹框的列表绑定它。</summary>
     public ObservableCollection<AskPatternItem> Patterns { get; } = new();
 
     /// <summary>当前选中的模板，ask 页查询时用的就是它。</summary>
@@ -60,6 +60,7 @@ public sealed class AskViewModel : QueryViewModel
 
             if (value is not null)
             {
+                SelectedPattern = value;
                 EditorName = value.Name;
                 EditorPattern = value.Pattern;
                 SetValidationError(nameof(EditorName), null);
@@ -270,9 +271,11 @@ public sealed class AskViewModel : QueryViewModel
         {
             await _patternService.DeleteAsync(item.Id);
             var wasSelected = ReferenceEquals(SelectedPattern, item);
+            var previousSelected = SelectedPattern;
             Patterns.Remove(item);
-            if (wasSelected) SelectedPattern = Patterns.FirstOrDefault();
             EditingPattern = Patterns.FirstOrDefault();
+            if (wasSelected) SelectedPattern = Patterns.FirstOrDefault();
+            else SelectedPattern = previousSelected;
             if (EditingPattern is null)
             {
                 EditorName = "";

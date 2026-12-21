@@ -94,6 +94,27 @@
                 </StackPanel>
             </DockPanel>
 
+            <Separator Margin="0,14,0,10" Background="{DynamicResource MaterialDesignDivider}"/>
+
+            <!-- 提问模板：新建、编辑、删除都在单独的模态弹框里 -->
+            <DockPanel Margin="0,4,0,0">
+                <Button DockPanel.Dock="Right"
+                        VerticalAlignment="Center"
+                        Height="40"
+                        Style="{StaticResource MaterialDesignOutlinedButton}"
+                        Content="配置模板"
+                        ToolTip="新建、编辑或删除 ask 页的提问模板"
+                        Click="OnConfigurePatternsClick"/>
+                <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
+                    <TextBlock Text="提问模板"
+                               Style="{StaticResource MaterialDesignBody2TextBlock}"/>
+                    <TextBlock Text="ask 页使用的提问模板，{input} 占位符会替换成输入内容"
+                               Style="{StaticResource MaterialDesignCaptionTextBlock}"
+                               Opacity="0.6"
+                               TextWrapping="Wrap"/>
+                </StackPanel>
+            </DockPanel>
+
             <!-- 保存失败、自启动设置失败等反馈 -->
             <TextBlock Margin="0,12,0,0"
                        Text="{Binding StatusText}"

@@ -57,14 +57,4 @@ public partial class MainWindow : Window
         var dialog = new SettingsDialog(_viewModel) { Owner = this, Topmost = Topmost };
         dialog.ShowDialog();
     }
-
-    /// <summary>ask 页「配置模板」按钮：打开模态的提问模板配置对话框。</summary>
-    private void OnConfigurePatternsClick(object sender, RoutedEventArgs e)
-    {
-        if (_viewModel is null) return;
-
-        _viewModel.Ask.BeginEditing();
-        var dialog = new AskPatternDialog(_viewModel.Ask) { Owner = this, Topmost = Topmost };
-        dialog.ShowDialog();
-    }
 }
