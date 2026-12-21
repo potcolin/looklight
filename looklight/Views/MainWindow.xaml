@@ -218,12 +218,12 @@
              标签头在顶部应用栏里（FeatureTabsHeader），这里只负责内容；
              选中页同步到 ViewModel，底部状态栏按当前页显示各自的状态。
              软件设置（API Key、开机自启动）在右上角齿轮打开的模态对话框里，两个功能共用。 -->
-        <Grid Margin="14,12,14,0">
+        <Grid Margin="14,6,14,0">
             <TabControl x:Name="FeatureTabs"
                         Style="{StaticResource FeatureTabContent}"
                         SelectedIndex="{Binding ActiveTabIndex, Mode=TwoWay}">
                 <TabItem>
-                    <Grid Margin="0,12,0,0">
+                    <Grid Margin="0,6,0,0">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="Auto"/>
@@ -232,7 +232,7 @@
                         </Grid.RowDefinitions>
 
                         <!-- 输入区：输入框和按钮在行内垂直居中对齐 -->
-                        <Grid Grid.Row="0" Margin="0,0,0,16">
+                        <Grid Grid.Row="0" Margin="0,0,0,8">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="Auto"/>
@@ -241,7 +241,7 @@
                             <TextBox x:Name="InputBox"
                                      Grid.Column="0"
                                      Height="48"
-                                     Padding="10,6"
+                                     Padding="8,4"
                                      VerticalAlignment="Center"
                                      Style="{StaticResource MaterialDesignOutlinedTextBox}"
                                      materialDesign:HintAssist.Hint="输入单词、短语或句子"
@@ -256,8 +256,8 @@
                                 </TextBox.InputBindings>
                             </TextBox>
                             <Button Grid.Column="1"
-                                    Margin="10,0,0,0"
-                                    MinWidth="100"
+                                    Margin="6,0,0,0"
+                                    MinWidth="80"
                                     Height="44"
                                     VerticalAlignment="Center"
                                     Style="{StaticResource MaterialDesignRaisedButton}"
@@ -267,10 +267,10 @@
                             <!-- 发音：文本取自输入框，纯中文或过长时按钮自动禁用 -->
                             <StackPanel Grid.Column="2"
                                         Orientation="Horizontal"
-                                        Margin="8,0,0,0"
+                                        Margin="6,0,0,0"
                                         VerticalAlignment="Center">
                                 <Button Height="44"
-                                        Padding="10,0"
+                                        Padding="8,0"
                                         Style="{StaticResource MaterialDesignOutlinedButton}"
                                         ToolTip="播放英式发音（Ctrl+1）"
                                         Command="{Binding PlayBritishCommand}">
@@ -282,8 +282,8 @@
                                     </StackPanel>
                                 </Button>
                                 <Button Height="44"
-                                        Padding="10,0"
-                                        Margin="6,0,0,0"
+                                        Padding="8,0"
+                                        Margin="4,0,0,0"
                                         Style="{StaticResource MaterialDesignOutlinedButton}"
                                         ToolTip="播放美式发音（Ctrl+2）"
                                         Command="{Binding PlayAmericanCommand}">
@@ -299,7 +299,7 @@
 
                         <!-- 实时历史搜索：按当前输入列出匹配的历史查词记录，点击填入并显示结果 -->
                         <materialDesign:Card Grid.Row="1"
-                                             Margin="0,0,0,10"
+                                             Margin="0,0,0,6"
                                              Padding="0"
                                              Style="{StaticResource MaterialDesignOutlinedCard}"
                                              Visibility="{Binding IsHistoryListVisible, Converter={StaticResource BoolToVis}}">
@@ -351,7 +351,7 @@
 
                         <!-- 结果区（Markdown 渲染） -->
                         <materialDesign:Card Grid.Row="3"
-                                             Margin="0,10,0,0"
+                                             Margin="0,6,0,0"
                                              Style="{StaticResource MaterialDesignElevatedCard}"
                                              materialDesign:ElevationAssist.Elevation="Dp2">
                             <Grid>
@@ -386,7 +386,7 @@
                                                              Opacity="0.25"/>
                                     <TextBlock Text="输入单词、短语或句子后按回车"
                                                HorizontalAlignment="Center"
-                                               Margin="0,10,0,0"
+                                               Margin="0,6,0,0"
                                                Opacity="0.45"
                                                Style="{StaticResource MaterialDesignCaptionTextBlock}"/>
                                 </StackPanel>
@@ -398,7 +398,7 @@
                 <!-- 按模板提问页：模板保存在数据库里，在右上角齿轮打开的设置弹框里配置，
                      {input} 替换成输入内容后调用 DeepSeek -->
                 <TabItem>
-                    <Grid Margin="0,12,0,0">
+                    <Grid Margin="0,6,0,0">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="Auto"/>
@@ -406,7 +406,7 @@
                         </Grid.RowDefinitions>
 
                         <!-- 输入区：输入框和按钮在行内垂直居中对齐 -->
-                        <Grid Grid.Row="0" Margin="0,0,0,16">
+                        <Grid Grid.Row="0" Margin="0,0,0,8">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="Auto"/>
@@ -416,7 +416,7 @@
                                      Grid.Column="0"
                                      MinHeight="48"
                                      MaxHeight="150"
-                                     Padding="10,6"
+                                     Padding="8,4"
                                      VerticalAlignment="Center"
                                      VerticalContentAlignment="Top"
                                      Style="{StaticResource MaterialDesignOutlinedTextBox}"
@@ -429,14 +429,11 @@
                                      IsEnabled="{Binding Ask.IsNotBusy}"
                                      shell:FocusBehavior.IsBusy="{Binding Ask.IsBusy}"
                                      shell:FocusBehavior.RefocusOnValidationError="True"
-                                     Text="{Binding Ask.InputText, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}">
-                                <TextBox.InputBindings>
-                                    <KeyBinding Key="Enter" Modifiers="Control" Command="{Binding Ask.QueryCommand}"/>
-                                </TextBox.InputBindings>
-                            </TextBox>
+                                     shell:SubmitKeyBehavior.Command="{Binding Ask.QueryCommand}"
+                                     Text="{Binding Ask.InputText, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}"/>
                             <Button Grid.Column="1"
-                                    Margin="10,0,0,0"
-                                    MinWidth="100"
+                                    Margin="6,0,0,0"
+                                    MinWidth="80"
                                     Height="44"
                                     VerticalAlignment="Center"
                                     ToolTip="Ctrl+Enter"
@@ -455,7 +452,7 @@
 
                         <!-- 结果区：和其他页同一套 Markdown 渲染 -->
                         <materialDesign:Card Grid.Row="2"
-                                             Margin="0,10,0,0"
+                                             Margin="0,6,0,0"
                                              Style="{StaticResource MaterialDesignElevatedCard}"
                                              materialDesign:ElevationAssist.Elevation="Dp2">
                             <Grid>
@@ -485,7 +482,7 @@
                                                              Opacity="0.25"/>
                                     <TextBlock Text="输入内容后按 Ctrl+Enter，按当前选中的模板提问"
                                                HorizontalAlignment="Center"
-                                               Margin="0,10,0,0"
+                                               Margin="0,6,0,0"
                                                Opacity="0.45"
                                                Style="{StaticResource MaterialDesignCaptionTextBlock}"/>
                                     <TextBlock Text="在右上角设置里配置提问模板；{input} 会替换成输入内容"
