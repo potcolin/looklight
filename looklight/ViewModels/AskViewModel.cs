@@ -167,9 +167,9 @@ public sealed class AskViewModel : QueryViewModel
         SetValidationError(nameof(EditorPattern), null);
     }
 
-    /// <summary>只输入一个英文单词时不做模板提问，交给宿主切到 word 页查词。</summary>
+    /// <summary>只输入一个英文单词时不做模板提问，交给宿主切到 word 页查词；含中文的留在本页按模板提问。</summary>
     protected override bool TryRedirect(string input)
-        => IsSingleWord(input) && WordInputHandler?.Invoke(input) == true;
+        => !ContainsChinese(input) && IsSingleWord(input) && WordInputHandler?.Invoke(input) == true;
 
     protected override Task<string> FetchAsync(string input, CancellationToken ct)
     {

@@ -141,6 +141,18 @@ public abstract class QueryViewModel : BindableBase, INotifyDataErrorInfo
         return true;
     }
 
+    /// <summary>输入里是否包含中文字符（基本区 + 扩展 A 区）；含中文的输入不跨页转交。</summary>
+    protected static bool ContainsChinese(string input)
+    {
+        foreach (var c in input)
+        {
+            if (c is >= '\u3400' and <= '\u4dbf' or >= '\u4e00' and <= '\u9fff')
+                return true;
+        }
+
+        return false;
+    }
+
     private static bool IsWordLetter(char c) => char.IsLetter(c) && c is not (>= '\u3400' and <= '\u9fff');
 
     /// <summary>查询正式执行前调用（校验已通过、查历史之前），ask 页用来累计模板使用次数。</summary>

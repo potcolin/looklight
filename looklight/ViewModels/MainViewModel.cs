@@ -223,10 +223,10 @@ public class MainViewModel : QueryViewModel
     protected override Task<string> FetchAsync(string input, CancellationToken ct)
         => _client.QueryAsync(input, ChineseOnlyRegex.IsMatch(input), ct);
 
-    /// <summary>输入不是单个英文单词（句子、短语、中文等）时，切到 ask 页按当前模板提问。</summary>
+    /// <summary>输入不是单个英文单词（句子、短语等）时，切到 ask 页按当前模板提问；含中文的留在本页直接查。</summary>
     protected override bool TryRedirect(string input)
     {
-        if (IsSingleWord(input)) return false;
+        if (ContainsChinese(input) || IsSingleWord(input)) return false;
 
         InputText = "";
         Ask.InputText = input;
